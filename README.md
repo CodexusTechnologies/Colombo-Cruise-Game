@@ -31,6 +31,18 @@ Pick your device and click the file name. The download starts right away.
 
 A computer with a dedicated graphics card gives the best picture. On older devices choose Smooth in Settings.
 
+## New in version 1.1
+
+* **A new start screen** with a moving film of the city, an animated title and glowing buttons that react to every touch.
+* **Eleven flagship stores** with glass fronts, digital walls, furnished interiors, staff and display pieces.
+* **Living adverts.** Animated boards on towers and roofs, roadside billboards, street panels and digital screens in the bus halts.
+* **The VAGRONA collection.** Fifteen new pieces with their real prints, collars and stripes, ready to wear.
+* **Savion vehicles.** Every vehicle carries its Savion badge and its own number plate.
+* **Better driving.** Smooth steering, real weight in corners, quiet tyres until they slide, indicators and dependable brake lights.
+* **Natural walking and running** built from recorded human movement.
+* **Rebuilt landmarks**, among them Independence Memorial Hall, Old Parliament, the Red Mosque and Nelum Pokuna.
+* **A richer picture.** Real grass on the lawns, modern glass towers, deeper light and automatic resolution to keep the game smooth.
+
 ## Why you will enjoy it
 
 * **A city you can recognise.** The roads, coast, lake, parks and landmarks follow their real positions at true scale.
@@ -40,6 +52,7 @@ A computer with a dedicated graphics card gives the best picture. On older devic
 * **Beautiful at every hour.** Sunrise, blue noon, burning sunsets over the ocean, lit windows at night and tropical rain.
 * **Friends in the same room.** Play over Wi Fi or a cable with no internet and no account.
 
+<p align="center"><img src="docs/images/title.jpg" width="100%" alt="The start screen"></p>
 <p align="center"><img src="docs/images/marine.jpg" width="49%" alt="Sunset on Marine Drive"> <img src="docs/images/rain.jpg" width="49%" alt="Rain at night on Galle Road"></p>
 
 ## The city
@@ -66,7 +79,7 @@ Lotus Tower, Colombo Town Hall, Independence Memorial Hall, Old Parliament Build
 ## How to play
 
 1. **Earn.** Look for glowing markers in the streets, or press G to pick up a passenger.
-2. **Shop.** Visit the four centers to buy vehicles, homes, clothes and paint.
+2. **Shop.** Visit the family stores for vehicles, homes, clothes, juice, phones, books and more.
 3. **Grow.** Every activity gives experience. New levels unlock better things and pay a bonus.
 4. **Enjoy.** Sit on a bench at Galle Face Green and watch the sun go down.
 
@@ -86,23 +99,33 @@ Lotus Tower, Colombo Town Hall, Independence Memorial Hall, Old Parliament Build
 
 <p align="center"><img src="docs/images/race.jpg" width="49%" alt="A time challenge"> <img src="docs/images/menu_journal.jpg" width="49%" alt="The journal"></p>
 
-### The four centers
+### The stores
 
-| Center | What you find there |
+| Store | What you find there |
 |---|---|
-| **Vehicle Center**, Union Place | Sixteen vehicles |
-| **Property Center**, Fort | Seven homes. Each one adds a bonus to everything you earn and becomes a fast travel point |
-| **Clothing Center**, Kollupitiya | Shirts, batik, sarongs, shoes, hats, glasses and bags in fifteen colours |
-| **Customization Center**, Bambalapitiya | Fourteen paints, four finishes and five wheel colours |
+| **CT Motors**, Union Place | The complete Savion range, sixteen vehicles |
+| **CT Motors Studio**, Bambalapitiya | Fourteen paints, four finishes and five wheel colours |
+| **VAGRONA**, Kollupitiya | The new collection, batik, sarongs, shoes, hats, glasses and bags |
+| **Codexus Property Center**, Fort | Seven homes. Each one adds a bonus to everything you earn and becomes a fast travel point |
+| **Flaventia**, Slave Island | Six fruit juices that make you walk and run faster, and six Ceylon spices |
+| **EWOWE**, Galle Face | Smart phones, screens and a smart home set |
+| **CT Electronics**, Kollupitiya | Electronic service and a cabin sound upgrade |
+| **CT Agro**, Cinnamon Gardens | Balcony gardens and city trees |
+| **CT Publications**, Maradana | Newspapers and books |
+| **XIVIX**, Port City | Robots and research in AI |
+| **AdLab**, Slave Island | Campaigns that raise your earnings for a while |
+
+<p align="center"><img src="docs/images/store_vagrona.jpg" width="49%" alt="The VAGRONA store"> <img src="docs/images/store_motors.jpg" width="49%" alt="CT Motors at night"></p>
+<p align="center"><img src="docs/images/shop_flaventia.jpg" width="49%" alt="Inside the Flaventia shop screen"> <img src="docs/images/halt.jpg" width="49%" alt="A bus halt with digital screens"></p>
 
 Every purchase checks the price, your level and what you already own. You cannot pay twice for the same thing and your balance can never drop below zero.
 
-<p align="center"><img src="docs/images/shop_vehicle_center.jpg" width="49%" alt="Vehicle Center"> <img src="docs/images/shop_property_center.jpg" width="49%" alt="Property Center"></p>
-<p align="center"><img src="docs/images/shop_clothing_center.jpg" width="49%" alt="Clothing Center"> <img src="docs/images/shop_customization_center.jpg" width="49%" alt="Customization Center"></p>
+<p align="center"><img src="docs/images/shop_vehicle_center.jpg" width="49%" alt="CT Motors"> <img src="docs/images/shop_property_center.jpg" width="49%" alt="Codexus Property Center"></p>
+<p align="center"><img src="docs/images/shop_clothing_center.jpg" width="49%" alt="The VAGRONA collection"> <img src="docs/images/shop_customization_center.jpg" width="49%" alt="CT Motors Studio"></p>
 
 ## Vehicles
 
-All sixteen vehicles are original designs with their own speed, grip, sound and lights. Everyone drives on the left, just as in Sri Lanka.
+Every vehicle in the city is a **Savion**. All sixteen are original designs with their own speed, grip, sound and lights. Everyone drives on the left, just as in Sri Lanka.
 
 <p align="center"><img src="docs/images/showroom.jpg" width="100%" alt="The full vehicle collection"></p>
 
@@ -119,7 +142,7 @@ All sixteen vehicles are original designs with their own speed, grip, sound and 
 
 ## Characters
 
-Characters have natural body proportions and move with a full walking and running cycle. They sit on benches, open doors, climb into vehicles and hold the steering wheel. Choose a body, skin tone, hair and outfit, then greet your friends with an ayubowan.
+Characters have natural body proportions. They walk, jog and run with recorded human movement, shift their weight while standing and lean into turns. They sit on benches, open doors, climb into vehicles and hold the steering wheel. Choose a body, skin tone, hair and outfit, then greet your friends with an ayubowan.
 
 <p align="center"><img src="docs/images/people.jpg" width="100%" alt="People of Colombo"></p>
 
@@ -161,7 +184,7 @@ On phones and tablets a stick appears on the left and buttons on the right. Drag
 
 ## Your data
 
-Your progress and photos stay on your own device. The game has no accounts, no adverts and no tracking. Network features only talk to players on your local network, and the microphone is off until you turn it on.
+Your progress and photos stay on your own device. The game has no accounts and no tracking. The boards in the city only show the Codexus Technologies family of brands. They are part of the scenery and open nothing. Network features only talk to players on your local network, and the microphone is off until you turn it on.
 
 ## For developers
 
@@ -175,7 +198,7 @@ docs          guides and pictures
 .github       the build and release workflow
 ```
 
-To publish a new version, push a tag such as `v1.0.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
+To publish a new version, push a tag such as `v1.1.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
 
 ## Credits and licences
 
@@ -183,8 +206,10 @@ Created by **Codexus Technologies**. The code is released under the licence in [
 
 * Godot Engine, MIT licence
 * MakeHuman base mesh, rig and eyes, CC0
+* Walking and running use data from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA 0196217
+* AdLab, Codexus Technologies, CT Agro, CT Electronics, CT Motors, CT Publications, EWOWE, Flaventia, Savion, VAGRONA and XIVIX logos and artwork belong to Codexus Technologies and are not covered by the code licence
 * Outfit and Noto Sans Sinhala fonts, SIL Open Font License
 
-All vehicles, brands and shops in the game are fictional. Colombo Cruise is not connected with the owners of the real landmarks it celebrates.
+The vehicles are original designs made for this game. Colombo Cruise is not connected with the owners of the real landmarks it celebrates.
 
 <p align="center"><img src="docs/images/codexus.png" width="260" alt="Codexus Technologies"></p>

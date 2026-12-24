@@ -11,6 +11,6 @@ void vertex(){
 	shade = mix(0.55, 1.12, clamp((VERTEX.y / crown - 0.55) * 2.2, 0.0, 1.0)); float r = h(floor(o.xz)); tintv = mix(vec3(0.82, 0.92, 0.8), vec3(1.12, 1.05, 0.85), r);
 }
 void fragment(){
-	vec4 c = texture(tex, UV); ALBEDO = c.rgb * tintv * shade; ALPHA = smoothstep(cut - 0.12, cut + 0.12, c.a); ALPHA_SCISSOR_THRESHOLD = 0.5;
+	vec4 c = texture(tex, UV); c.a *= 1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.28; ALBEDO = c.rgb * tintv * shade; ALPHA = smoothstep(cut - 0.12, cut + 0.12, c.a); ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = 0.72; SPECULAR = 0.25; BACKLIGHT = c.rgb * vec3(0.55, 0.62, 0.25);
 }

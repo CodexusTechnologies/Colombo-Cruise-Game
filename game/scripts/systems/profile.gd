@@ -17,7 +17,7 @@ const ACHIEVE := {
 	"first_drive": ["First Drive", "Drive your first kilometre", "dist", 1000.0, 500], "road_100": ["Road Regular", "Drive 100 km in total", "dist", 100000.0, 6000], "discover_5": ["Curious Visitor", "Discover 5 landmarks", "found", 5.0, 1200], "discover_all": ["Colombo Expert", "Discover every landmark", "found", 19.0, 10000], "photo_10": ["Shutterbug", "Take 10 landmark photos", "photos", 10.0, 2500], "park_5": ["Neat and Tidy", "Finish 5 parking challenges", "parks", 5.0, 1500], "trial_5": ["Against the Clock", "Finish 5 time challenges", "trials", 5.0, 2500], "ride_10": ["Friendly Driver", "Give 10 passenger rides", "rides", 10.0, 3000], "garage_5": ["Collector", "Own 5 vehicles", "garage", 5.0, 5000], "home_1": ["Home Sweet Home", "Buy your first home", "homes", 1.0, 2000], "social": ["Better Together", "Join or host a multiplayer session", "sessions", 1.0, 800], "event_3": ["Crowd Favourite", "Finish 3 multiplayer events", "events", 3.0, 4000], "tour_3": ["Tour Guide", "Finish 3 sightseeing tours", "tours", 3.0, 2500], "smooth": ["Smooth Operator", "Drive 5 km without a single bump", "smooth", 5000.0, 2000]}
 
 func fresh() -> Dictionary:
-	return {"v": 1, "name": "Traveller", "money": START, "xp": 0, "vehicles": {"mynah": {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}}, "current": "mynah", "homes": [], "home": "", "clothes": ["tshirt", "jeans", "sneaker", "none_hat", "none_glass", "none_bag"], "paints": [], "look": {}, "found": [], "photos_done": {}, "best": {}, "stats": {}, "done": [], "daily": {}, "hour": 8.0, "first": true}
+	return {"v": 1, "name": "Traveller", "money": START, "xp": 0, "vehicles": {"mynah": {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}}, "current": "mynah", "homes": [], "home": "", "clothes": ["tshirt", "jeans", "sneaker", "none_hat", "none_glass", "none_bag"], "paints": [], "look": {}, "found": [], "photos_done": {}, "best": {}, "stats": {}, "done": [], "daily": {}, "goods": [], "hour": 8.0, "first": true}
 
 func _ready() -> void:
 	load_save(); get_tree().auto_accept_quit = true
@@ -39,7 +39,7 @@ func earn(amount: int, xp: int, why := "", quiet := false) -> int:
 	if amount < 0: return 0
 	var bonus := 0
 	for h in d.homes: bonus = maxi(bonus, int(Catalog.PROPERTIES[h].bonus))
-	amount += int(amount * bonus / 100.0); d.money = int(d.money) + amount; money_changed.emit(d.money, amount)
+	var pct := float(bonus) + keep_bonus() + (buff_pct if buff_t > 0.0 else 0.0); amount += int(amount * pct / 100.0); d.money = int(d.money) + amount; money_changed.emit(d.money, amount)
 	if xp > 0: add_xp(xp)
 	if why != "" and not quiet: toast.emit(why, "Earned " + Catalog.money(amount), "money")
 	save(); return amount
@@ -61,6 +61,29 @@ func buy(kind: String, id: String) -> String:
 		"home": d.homes.append(id); d.home = id
 		"cloth": d.clothes.append(id)
 	inventory_changed.emit(); save(); check(); return ""
+## the smaller family stores
+var buff_t := 0.0
+var buff_pct := 0.0
+func keep_bonus() -> float:
+	var o := 0.0
+	for g in d.goods: if Catalog.GOODS.has(g): o += float(Catalog.GOODS[g].get("bonus", 0.0))
+	return o
+func good_pct(k: String) -> int:
+	var o := 0
+	for g in d.goods: if Catalog.GOODS.has(g): o += int(Catalog.GOODS[g].get(k, 0))
+	return o
+func buy_good(id: String) -> String:
+	if not Catalog.GOODS.has(id): return "This item is not available"
+	var it: Dictionary = Catalog.GOODS[id]
+	if it.use == "keep" and d.goods.has(id): return "You already own this"
+	if level() < int(it.level): return "Unlocks at level %d" % int(it.level)
+	if it.use == "earn" and buff_t > 10.0 and buff_pct > float(it.pct): return "A stronger boost is still active"
+	var e := _spend(int(it.price))
+	if e != "": return e
+	if it.use == "keep": d.goods.append(id)
+	elif it.use == "earn": buff_t = float(it.t); buff_pct = float(it.pct)
+	if int(it.get("xp", 0)) > 0: add_xp(int(it.xp))
+	save(); return ""
 func owns(kind: String, id: String) -> bool:
 	match kind:
 		"vehicle": return d.vehicles.has(id)
@@ -115,5 +138,8 @@ static func resolve(l: Dictionary) -> Dictionary:
 	var o := l.duplicate()
 	for s in ["top", "bot", "shoe", "hat", "glass", "bag"]:
 		var id := String(l.get(s, ""))
-		if Catalog.CLOTHES.has(id): var it: Dictionary = Catalog.CLOTHES[id]; o[s] = it.get("base", id); if s in ["top", "bot"]: o[s + "_p"] = int(it.get("pattern", 0))
+		if Catalog.CLOTHES.has(id):
+			var it: Dictionary = Catalog.CLOTHES[id]; o[s] = it.get("base", id)
+			if s in ["top", "bot"]: o[s + "_p"] = int(it.get("pattern", 0)); o[s + "_w"] = it.get("wear", {})
+			if it.has("c"): o[s + "_c"] = it.c   # designed colour of the collection piece
 	o.top_c2 = "f2b71c" if l.get("top_c", "") in ["14213d", "101114", "0f7a5a", "8a1f4f", "6a3fa0"] else "14213d"; o.bot_c2 = "f2b71c"; return o

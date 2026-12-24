@@ -21,7 +21,19 @@ func economy() -> void:
 	for k in Catalog.VEHICLES: t("model " + k, ResourceLoader.exists("res://assets/models/vehicles/%s.glb" % k) and Vehicle.meta().has(k))
 	p.d.money = 5000; p.d.xp = 40000; p.d.current = "mynah"; p.d.home = ""
 	var e := Net.enc(0.5); t("voice codec", absf(Net.dec(e) - 0.5) < 0.03 and absf(Net.dec(Net.enc(-0.02)) + 0.02) < 0.003); t("chat clean", Net.clean("  a\nb  ", 10) == "a b")
+func brands() -> void:
+	var p := Profile; p.d.goods = []; p.d.homes = []; p.d.money = 50000; p.d.xp = 0; p.buff_t = 0.0
+	t("goods level lock", p.buy_good("robot").begins_with("Unlocks")); t("goods unknown", p.buy_good("nothing") != ""); t("juice sold", p.buy_good("juice_7") == "" and p.d.money == 49880 and p.d.goods.is_empty()); t("spice kept once", p.buy_good("spice_1") == "" and p.buy_good("spice_1") != "" and p.d.goods == ["spice_1"])
+	p.d.goods = ["tv"]; t("kept bonus", p.earn(1000, 0) == 1025); t("boost", p.buy_good("service") == "" and p.buff_t > 200.0 and p.earn(1000, 0) == 1145); p.buff_t = 0.0; t("boost ends", p.earn(1000, 0) == 1025); p.d.goods = []
+	for k in Catalog.GOODS: var g: Dictionary = Catalog.GOODS[k]; t("goods " + k, Catalog.STORES.has(g.shop) and City.meta.shops.any(func(q): return q.id == g.shop) and (g.pic[0] != "product" or ResourceLoader.exists("res://assets/brands/product_%d.png" % g.pic[1])))
+	for k in Catalog.CLOTHES:
+		var w: Dictionary = Catalog.CLOTHES[k].get("wear", {}); for q in ["f", "b"]: if w.has(q): t("artwork " + k, ResourceLoader.exists("res://assets/brands/wear_%s.png" % w[q]))
+	t("eleven family stores", City.meta.shops.size() == 11 and City.meta.shops.all(func(q): return Stores.B.has(q.id) and ResourceLoader.exists("res://assets/brands/logo_%s.png" % Stores.brand(q.id)[1])))
+	for v in Catalog.VEHICLES.values(): t("savion " + v.name, v.name.begins_with("Savion "))
+	var h := 0; for c in City.meta.chunks.values(): if c.has("halt"): h += int(c.halt[1]) / 4
+	t("bus halts with panels", h > 150)
 func world() -> void:
+	brands()
 	for l in City.meta.landmarks: var g := City.ll(l.lat, l.lon); t("landmark place " + l.id, Vector2(g.x - l.x, g.z - l.z).length() < 1.0)
 	t("sea in the west", City.surface(-2600, 1500) == 0); var a: Dictionary = Activities.landmark("lotus_tower"); var r := Roads.route(Vector2(-1000, -600), Vector2(a.x, a.z)); t("route exists", r.size() > 5 and Roads.length(r) > 1000.0 and Roads.length(r) < 6000.0)
 	for k in m.acts.marks: t("mark on land " + k.id, City.surface(k.pos.x, k.pos.z) > 0)
@@ -42,7 +54,7 @@ func play() -> void:
 	Engine.time_scale = 1.0
 	t("on foot at start", not m.in_car and m.car != null); var p0: Vector3 = m.body.global_position; press("up", true); await frames(60); press("up", false); t("walking moves the player", m.body.global_position.distance_to(p0) > 0.8)
 	m.body.global_position = m.car.exit_pos(); m.get_in(); while m.busy: await get_tree().process_frame
-	t("got in", m.in_car and m.car.driver == m.me and m.me.sit == 1.0); var c0: Vector3 = m.car.global_position; press("gas", true); await frames(180); press("gas", false); t("car accelerates", m.car.speed > 6.0 and m.car.global_position.distance_to(c0) > 8.0); press("brake", true); await frames(150); press("brake", false); t("car stops", absf(m.car.speed) < 1.0); m.car.speed = 0.0
+	t("got in", m.in_car and m.car.driver == m.me and m.me.sit == 1.0); var c0: Vector3 = m.car.global_position; press("gas", true); await frames(180); press("gas", false); t("car accelerates", m.car.speed > 6.0 and m.car.global_position.distance_to(c0) > 8.0); press("brake", true); await frames(150); press("brake", false); t("car stops", absf(m.car.speed) < 1.0); press("brake", true); await frames(4); t("brake light on", m.car.brake_on); press("brake", false); press("gas", true); await frames(40); t("brake light off", not m.car.brake_on); press("gas", false); m.car.speed = 0.0
 	m.get_out(); while m.busy: await get_tree().process_frame
 	t("got out", not m.in_car and m.me.get_parent() == m.body); m.sit_in()
 	for id in ["trial", "tour", "park"]:
@@ -62,5 +74,5 @@ func play() -> void:
 	m.sky.hour = 12.0; m.sky.update(0.0); t("day", m.sky.night < 0.05 and m.sky.sun.visible); m.sky.hour = 23.0; m.sky.update(0.0); t("night", m.sky.night > 0.95 and not m.sky.sun.visible)
 	for id in Catalog.VEHICLES: Profile.d.vehicles[id] = {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}; m.use_vehicle(id); m.sit_in(); press("gas", true); await frames(50); press("gas", false); t("drives " + id, m.car.id == id and m.car.speed > 1.2); m.car.speed = 0.0; m.leave_now()
 	m.traffic.set_process(true); await frames(420); t("traffic appears", m.traffic.cars.size() > 4); t("people appear", m.traffic.folk.size() > 3); var mv := 0; for a in m.traffic.cars: if a.v.speed > 1.0: mv += 1
-	t("traffic moves", mv >= 2); for s in ["menu_map", "menu_journal", "menu_garage", "menu_look", "menu_homes", "menu_multi", "menu_settings", "menu_help", "menu_credits", "shop_vehicle_center", "shop_property_center", "shop_clothing_center", "shop_customization_center", "home_pettah_room", "welcome"]: m.ui.open(s); await frames(2); t("screen " + s, m.ui.scr != null and m.ui.scr.get_child_count() > 1)
+	t("traffic moves", mv >= 2); for s in ["menu_map", "menu_journal", "menu_garage", "menu_look", "menu_homes", "menu_multi", "menu_settings", "menu_help", "menu_credits", "shop_vehicle_center", "shop_property_center", "shop_clothing_center", "shop_customization_center", "shop_electronics", "shop_ewowe", "shop_flaventia", "shop_agro", "shop_publications", "shop_xivix", "shop_adlab", "home_pettah_room", "welcome"]: m.ui.open(s); await frames(2); t("screen " + s, m.ui.scr != null and m.ui.scr.get_child_count() > 1)
 	m.ui.close_all()

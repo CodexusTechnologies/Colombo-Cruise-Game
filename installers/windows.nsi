@@ -1,7 +1,7 @@
-; Colombo Cruise installer for Windows. Build: makensis -DVERSION=1.0.0 installers/windows.nsi
+; Colombo Cruise installer for Windows. Build: makensis -DVERSION=1.1.0 installers/windows.nsi
 !include "MUI2.nsh"
 !ifndef VERSION
-  !define VERSION "1.0.0"
+  !define VERSION "1.1.0"
 !endif
 Name "Colombo Cruise"
 OutFile "..\build\ColomboCruise_Windows_Setup.exe"

@@ -14,7 +14,11 @@ var spawn_t := 0.0
 
 func random_look() -> Dictionary:
 	var f := rng.randf() < 0.5; var a = TOPS[rng.randi() % TOPS.size()]; var b = BOTS[rng.randi() % BOTS.size()]; var sw := Catalog.SWATCH
-	return {"sex": "female" if f else "male", "skin": rng.randi_range(1, 4), "hair": 0 if rng.randf() < 0.75 else rng.randi() % 4, "hairstyle": "long" if f and rng.randf() < 0.8 else "short", "top": a[0], "top_p": a[1], "top_c": sw[rng.randi() % sw.size()], "top_c2": sw[rng.randi() % sw.size()], "bot": b[0], "bot_p": b[1], "bot_c": ["24344f", "101114", "5c4433", "c9a27a", "8c9299", "14213d", "8a1f4f"][rng.randi() % 7], "bot_c2": "f2b71c", "shoe": "sneaker" if rng.randf() < 0.6 else "formal", "shoe_c": ["f2f2ef", "101114", "5c4433"][rng.randi() % 3], "bag": "backpack" if rng.randf() < 0.18 else "", "glass": "clear" if rng.randf() < 0.15 else "", "hat": "sun" if rng.randf() < 0.08 else ""}
+	var l := {"sex": "female" if f else "male", "skin": rng.randi_range(1, 4), "hair": 0 if rng.randf() < 0.75 else rng.randi() % 4, "hairstyle": "long" if f and rng.randf() < 0.8 else "short", "top": a[0], "top_p": a[1], "top_c": sw[rng.randi() % sw.size()], "top_c2": sw[rng.randi() % sw.size()], "bot": b[0], "bot_p": b[1], "bot_c": ["24344f", "101114", "5c4433", "c9a27a", "8c9299", "14213d", "8a1f4f"][rng.randi() % 7], "bot_c2": "f2b71c", "shoe": "sneaker" if rng.randf() < 0.6 else "formal", "shoe_c": ["f2f2ef", "101114", "5c4433"][rng.randi() % 3], "bag": "backpack" if rng.randf() < 0.18 else "", "glass": "clear" if rng.randf() < 0.15 else "", "hat": "sun" if rng.randf() < 0.08 else ""}
+	if rng.randf() < 0.42:   # a good part of the city wears VAGRONA
+		var ks := VAG; var it: Dictionary = Catalog.CLOTHES[ks[rng.randi() % ks.size()]]; l.top = it.base; l.top_p = int(it.get("pattern", 0)); l.top_c = it.c; l.top_w = it.wear
+	return l
+const VAG := ["v_jersey", "v_jersey_cocoa", "v_college", "v_blush", "v_script", "v_bloom", "v_polo", "v_pinstripe", "v_dark", "v_train"]
 
 func count(b: Array) -> int: return int(b[Config.q()] * float(Config.data.traffic))
 func _process(dt: float) -> void:
@@ -81,9 +85,11 @@ func drive(a: Dictionary, dt: float) -> void:
 	if a.stuck > 9.0 and gap < 5.0: goal = 1.6   # gently creep around a deadlock
 	if a.stuck > 4.0 and a.honk <= 0.0 and rng.randf() < 0.25: a.honk = rng.randf_range(9.0, 20.0); v.horn = true
 	elif a.honk > 0.0: a.honk -= dt; if a.honk < 8.6: v.horn = false
-	var old := v.speed; v.speed = move_toward(v.speed, goal, dt * (6.5 if goal < v.speed else 2.6)); v.brake = 0.5 if v.speed < old - 0.02 else 0.0; v.throttle = 0.3 if v.speed > old else 0.0; v.lights = main.sky.night > 0.35 or main.sky.rain > 0.4
-	v.rotation.y += clampf(err * 2.6, -1.6, 1.6) * dt * clampf(v.speed / 4.0, 0.0, 1.0); v.global_position += -v.global_basis.z * v.speed * dt; v.global_position.y = 0.0
-	v.roll = lerpf(v.roll, clampf(-err * v.speed * 0.05, -0.4, 0.4) if v.info.kind == "bike" else 0.0, dt * 4.0)
+	var old := v.speed; v.speed = move_toward(v.speed, goal, dt * (6.5 if goal < v.speed else 2.6)); v.brake = 0.6 if goal < v.speed - 0.35 or v.speed < 0.3 and gap < 8.0 else 0.0; v.throttle = 0.3 if v.speed > old else 0.0; v.lights = main.sky.night > 0.35 or main.sky.rain > 0.4
+	if a.next >= 0 and e.len - a.s < 32.0: var nd: Vector2 = Roads.at(a.next, 0.0, a.nf)[1]; var od: Vector2 = Roads.at(a.k, e.len, a.f)[1]; var cr := od.x * nd.y - od.y * nd.x; v.blink_r = cr > 0.5; v.blink_l = cr < -0.5
+	elif a.s > 7.0: v.blink_l = false; v.blink_r = false
+	v.yaw_v = lerpf(v.yaw_v, clampf(-err * 2.6, -1.6, 1.6), dt * 5.0); v.rotation.y += clampf(err * 2.6, -1.6, 1.6) * dt * clampf(v.speed / 4.0, 0.0, 1.0); v.global_position += -v.global_basis.z * v.speed * dt; v.global_position.y = 0.0
+	v.roll = lerpf(v.roll, clampf(err * v.speed * 0.05, -0.4, 0.4) if v.info.kind == "bike" else clampf(-err * v.speed * 0.006, -0.05, 0.05), dt * 4.0)
 func choose(a: Dictionary) -> void:
 	var e: Dictionary = Roads.E[a.k]; var n: int = e.b if a.f else e.a; var d: Vector2 = Roads.at(a.k, e.len, a.f)[1]; var o := []; var tot := 0.0
 	for q in Roads.N[n]:

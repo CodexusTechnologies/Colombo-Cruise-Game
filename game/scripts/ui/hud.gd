@@ -14,12 +14,17 @@ var act_p: PanelContainer; var act_t: Label; var act_d: Label; var act_c: Label;
 var chat_box: VBoxContainer; var chat_in: LineEdit; var chat_p: Control; var mini: MapView; var fade_r: ColorRect; var area_l: Label; var area_s: Label; var net_l: Label; var photo_c: Control; var titlec: Control; var load_c: Control; var peers: VBoxContainer
 var lobby: VBoxContainer
 var tips_seen := {}
+var buff_l: Label
 
 func _ready() -> void: pass
 func boot() -> void:
 	layer = 5; root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(root)
-	load_c = ColorRect.new(); load_c.color = Ui.NAVY; load_c.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(load_c); var cc := CenterContainer.new(); cc.set_anchors_preset(Control.PRESET_FULL_RECT); load_c.add_child(cc); var v := Ui.v(26); cc.add_child(v)
-	var lg := TextureRect.new(); lg.texture = load("res://assets/ui/codexus_logo.png"); lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; lg.custom_minimum_size = Vector2(540, 150); v.add_child(lg); var l := Ui.label("Waking up Colombo", 22, Ui.DIM, Ui.F_REG); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l)
+	load_c = ColorRect.new(); load_c.color = Ui.NAVY; load_c.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(load_c)
+	var pic := TextureRect.new(); pic.texture = load("res://assets/ui/loading.jpg"); pic.set_anchors_preset(Control.PRESET_FULL_RECT); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; load_c.add_child(pic); load_c.set_meta("pic", pic); load_c.add_child(_shade(Color(0.01, 0.02, 0.07, 0.0), Color(0.01, 0.02, 0.07, 0.96), Vector2(0, 0.35), Vector2(0, 1)))
+	var v := Ui.v(12); v.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); v.offset_left = 84; v.offset_right = -84; v.offset_top = -330; v.offset_bottom = -58; v.alignment = BoxContainer.ALIGNMENT_END; load_c.add_child(v)
+	var hh := Ui.h(26); v.add_child(hh); hh.add_child(Reel.title("COLOMBO", 84, Color.WHITE, Color("cfe6ff"))); hh.add_child(Reel.title("CRUISE", 84, Color("7af0ff"), Color("4c7dff"))); v.add_child(Ui.gap(4))
+	load_b = Ui.bar(Ui.CYAN, 6); load_b.add_theme_stylebox_override("fill", _fill()); v.add_child(load_b); var h2 := Ui.h(20); v.add_child(h2); load_l = Ui.label("Waking up Colombo", 20, Ui.INK); Ui.grow(load_l); h2.add_child(load_l); var tp := Ui.label(TIPS[randi() % TIPS.size()], 19, Ui.DIM, Ui.F_REG); h2.add_child(tp); load_c.set_meta("tip", tp)
+	var lg := TextureRect.new(); lg.texture = load("res://assets/ui/codexus_logo.png"); lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; lg.set_anchors_preset(Control.PRESET_TOP_RIGHT); lg.offset_left = -330; lg.offset_right = -60; lg.offset_top = 40; lg.offset_bottom = 118; load_c.add_child(lg)
 	Net.status.connect(func(t, s): toast("Local play", t, "info" if s != "online" else "place"); _net_text(); if scr_name == "menu_multi": refresh())
 	Net.sessions_changed.connect(func(): if scr_name == "menu_multi": _sessions()); Net.players_changed.connect(func(): _peers(); if scr_name == "menu_multi": refresh()); Net.chat.connect(on_chat)
 	Profile.toast.connect(toast); Profile.leveled.connect(level_up); Profile.xp_changed.connect(func(_a, _b): _xp()); Profile.money_changed.connect(func(_a, dl): if money_l and dl != 0: float_money(dl))
@@ -27,21 +32,41 @@ func boot() -> void:
 	toasts = Ui.v(10); toasts.set_anchors_preset(Control.PRESET_CENTER_TOP); toasts.position = Vector2(-240, 92); toasts.custom_minimum_size = Vector2(480, 0); toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(toasts)
 
 # ---------- title ----------
+const TIPS := ["Flaventia juice makes you walk and run faster for a while", "Golden hour photos of landmarks pay more", "Smooth driving earns bigger passenger tips", "Host a session and friends on the same Wi Fi will see it", "VAGRONA has a full new collection in Kollupitiya", "Every home you own adds a bonus to what you earn", "Press C to change the view while driving", "CT Motors shows its new Savion models on Union Place"]
+var load_b: ProgressBar; var load_l: Label; var film_r: ColorRect; var goal_p := 0.0
+func _fill() -> StyleBoxTexture: var t := GradientTexture2D.new(); var gr := Gradient.new(); gr.colors = PackedColorArray([Color("4c7dff"), Color("22e0ff"), Color("ffd35a")]); gr.offsets = PackedFloat32Array([0, 0.6, 1]); t.gradient = gr; var s := StyleBoxTexture.new(); s.texture = t; return s
+func _shade(a: Color, b: Color, f: Vector2, t: Vector2) -> TextureRect:
+	var g := TextureRect.new(); var gt := GradientTexture2D.new(); var gr := Gradient.new(); gr.colors = PackedColorArray([a, b]); gt.gradient = gr; gt.fill_from = f; gt.fill_to = t; g.texture = gt; g.set_anchors_preset(Control.PRESET_FULL_RECT); g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; g.stretch_mode = TextureRect.STRETCH_SCALE; g.mouse_filter = Control.MOUSE_FILTER_IGNORE; return g
+## moves the loading bar, then lets two frames through so that it is seen
+func step(p: float, t: String) -> void:
+	if not is_instance_valid(load_b): return
+	load_l.text = t; load_b.value = p; if Config.shot: return
+	for i in 2: await get_tree().process_frame
+## fades the film behind the start screen between its shots
+func film(k: float) -> void: if is_instance_valid(film_r): film_r.color.a = 1.0 - k if not Config.shot else 0.0
 func ready_title() -> void:
-	var t := create_tween(); t.tween_property(load_c, "modulate:a", 0.0, 1.0).set_delay(0.0 if Config.shot else 0.6); t.tween_callback(load_c.queue_free); titlec = Control.new(); titlec.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(titlec); root.move_child(titlec, 0)
-	var g := TextureRect.new(); var gt := GradientTexture2D.new(); var gr := Gradient.new(); gr.colors = PackedColorArray([Color(0.02, 0.03, 0.09, 0.92), Color(0.02, 0.03, 0.09, 0.0)]); gt.gradient = gr; gt.fill_to = Vector2(0.62, 0.0); g.texture = gt; g.set_anchors_preset(Control.PRESET_FULL_RECT); g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; g.stretch_mode = TextureRect.STRETCH_SCALE; g.mouse_filter = Control.MOUSE_FILTER_IGNORE; titlec.add_child(g)
-	var v := Ui.v(12); v.set_anchors_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 96; v.offset_right = 620; v.offset_top = 60; v.offset_bottom = -50; v.alignment = BoxContainer.ALIGNMENT_CENTER; titlec.add_child(v)
-	var si := Ui.label("කොළඹ", 46, Ui.GOLD, Ui.F_SI); v.add_child(si); var a := Ui.label("COLOMBO", 104, Ui.INK, Ui.F_BOLD); a.add_theme_constant_override("line_spacing", 0); v.add_child(a); var b := Ui.label("CRUISE", 104, Ui.CYAN, Ui.F_BOLD); v.add_child(b); v.add_theme_constant_override("separation", -8)
-	var m := Ui.v(12); var sp := Ui.gap(26); v.add_child(sp); v.add_child(Ui.label("Drive, explore and enjoy the ocean city", 22, Ui.DIM, Ui.F_REG)); v.add_child(Ui.gap(34)); v.add_child(m)
-	var btn := [["Start cruising" if Profile.d.first else "Continue", func(): begin(), 1], ["Play together", func(): open("menu_multi"), 0], ["Settings", func(): open("menu_settings"), 0], ["Credits", func(): open("menu_credits"), 0]]
-	if not OS.has_feature("mobile"): btn.append(["Quit", func(): get_tree().quit(), 0])
-	for q in btn: var bb := Ui.button(q[0], q[1], q[2], 24, 340); bb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; m.add_child(bb)
-	var i := 0
-	for c in v.get_children() + m.get_children(): Ui.pop(c, i, Vector2(0, 1)); i += 1
-	m.get_child(0).grab_focus()
-	var f := Ui.label("Codexus Technologies   Version " + String(ProjectSettings.get_setting("application/config/version")), 16, Color(1, 1, 1, 0.6), Ui.F_REG); f.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); f.grow_horizontal = Control.GROW_DIRECTION_BEGIN; f.offset_right = -36; f.offset_bottom = -26; f.grow_vertical = Control.GROW_DIRECTION_BEGIN; titlec.add_child(f)
+	var out := load_c; load_c = null; var t := create_tween().set_parallel(); t.tween_property(out, "modulate:a", 0.0, 0.9).set_delay(0.0 if Config.shot else 0.35); var pic: TextureRect = out.get_meta("pic"); pic.pivot_offset = root.size / 2; t.tween_property(pic, "scale", Vector2.ONE * 1.12, 1.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN); t.chain().tween_callback(out.queue_free)
+	titlec = Control.new(); titlec.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(titlec); root.move_child(titlec, 0); film_r = ColorRect.new(); film_r.color = Color(0.005, 0.012, 0.035, 0); film_r.set_anchors_preset(Control.PRESET_FULL_RECT); film_r.mouse_filter = Control.MOUSE_FILTER_IGNORE; titlec.add_child(film_r)
+	titlec.add_child(_shade(Color(0.008, 0.016, 0.055, 0.88), Color(0.008, 0.016, 0.055, 0.0), Vector2(0, 0), Vector2(0.66, 0))); titlec.add_child(_shade(Color(0.008, 0.016, 0.055, 0.0), Color(0.008, 0.016, 0.055, 0.85), Vector2(0, 0.72), Vector2(0, 1)))
+	var v := Ui.v(0); v.set_anchors_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 92; v.offset_right = 760; v.offset_top = 40; v.offset_bottom = -120; v.alignment = BoxContainer.ALIGNMENT_CENTER; titlec.add_child(v)
+	var si := Ui.h(14); v.add_child(si); si.add_child(Ui.label("කොළඹ", 34, Ui.GOLD, Ui.F_SI)); var ln := ColorRect.new(); ln.color = Ui.GOLD; ln.custom_minimum_size = Vector2(0, 3); ln.size_flags_vertical = Control.SIZE_SHRINK_CENTER; si.add_child(ln); create_tween().tween_property(ln, "custom_minimum_size:x", 300.0, 1.1).set_delay(0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	v.add_child(Reel.title("COLOMBO", 124, Color.WHITE, Color("bcd9ff"))); var b := Reel.title("CRUISE", 124, Color("8df4ff"), Color("3f6dff")); b.t = -0.35; v.add_child(b)
+	v.add_child(Ui.gap(16)); var tg := Ui.label("Drive, explore and enjoy the ocean city", 23, Color(0.86, 0.92, 1.0), Ui.F_REG); v.add_child(tg); if not Config.shot: tg.visible_ratio = 0.0; create_tween().tween_property(tg, "visible_ratio", 1.0, 1.2).set_delay(0.9)
+	v.add_child(Ui.gap(30)); var m := Ui.v(11); v.add_child(m)
+	var btn := [["Start cruising" if Profile.d.first else "Continue", func(): begin(), 1, "play"], ["Play together", func(): open("menu_multi"), 0, "users"], ["Settings", func(): open("menu_settings"), 0, "gear"], ["Credits", func(): open("menu_credits"), 0, "heart"]]
+	if not OS.has_feature("mobile"): btn.append(["Quit", func(): get_tree().quit(), 0, "power"])
+	for q in btn: var bb := Ui.button(q[0], q[1], q[2], 25 if q[2] == 1 else 22, 380 if q[2] == 1 else 330, q[3]); bb.alignment = HORIZONTAL_ALIGNMENT_LEFT; bb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; m.add_child(bb)
+	if not Config.shot:   # the buttons slide in one after another
+		await get_tree().process_frame; var i := 0
+		for c in m.get_children(): c.modulate.a = 0.0; var x: float = c.position.x; c.position.x = x - 90.0; var tw := c.create_tween().set_parallel(); tw.tween_property(c, "position:x", x, 0.65).set_delay(0.7 + i * 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_property(c, "modulate:a", 1.0, 0.4).set_delay(0.7 + i * 0.09); i += 1
+	if m.get_child_count(): m.get_child(0).grab_focus()
+	# traveller card, brand ribbon and version
+	if not Profile.d.first:
+		var pc := Ui.panel(16); pc.set_anchors_preset(Control.PRESET_TOP_RIGHT); pc.grow_horizontal = Control.GROW_DIRECTION_BEGIN; pc.offset_left = -44; pc.offset_right = -44; pc.offset_top = 40; titlec.add_child(pc); var ph := Ui.h(16); pc.add_child(ph); var lv := PanelContainer.new(); lv.add_theme_stylebox_override("panel", Ui.box(Ui.CYAN, 14, Color.TRANSPARENT, 0, 8)); lv.custom_minimum_size = Vector2(54, 54); var ll := Ui.label(str(Profile.level()), 27, Ui.NAVY, Ui.F_BOLD); ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(ll); ph.add_child(lv); var pv := Ui.v(0); ph.add_child(pv); pv.add_child(Ui.label(Profile.d.name, 22, Ui.INK, Ui.F_BOLD)); pv.add_child(Ui.label("%s   %s" % [Catalog.title(Profile.level()), Catalog.money(Profile.d.money)], 17, Ui.GOLD, Ui.F_REG)); Ui.pop(pc, 14)
+	var rb := Reel.ribbon(); rb.set_anchors_preset(Control.PRESET_BOTTOM_WIDE); rb.offset_left = 92; rb.offset_right = -470; rb.offset_top = -76; rb.offset_bottom = -34; titlec.add_child(rb); Ui.pop(rb, 18, Vector2.ZERO)
+	var f := Ui.label("Codexus Technologies   Version " + String(ProjectSettings.get_setting("application/config/version")), 16, Color(1, 1, 1, 0.66), Ui.F_REG); f.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT); f.grow_horizontal = Control.GROW_DIRECTION_BEGIN; f.offset_right = -44; f.offset_bottom = -44; f.grow_vertical = Control.GROW_DIRECTION_BEGIN; titlec.add_child(f)
 func begin() -> void:
-	close_all()
+	close_all(); if titlec: titlec.visible = true
 	if Profile.d.first: open("welcome")
 	else: fade(func(): main.start_game())
 func enter_game() -> void:
@@ -60,7 +85,7 @@ func fade(cb: Callable) -> void:
 func build_hud() -> void:
 	hud = Control.new(); hud.set_anchors_preset(Control.PRESET_FULL_RECT); hud.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(hud); root.move_child(hud, 0)
 	var tp := TouchPad.new(); tp.main = main; hud.add_child(tp); var tl := Ui.panel(14); tl.position = Vector2(26, 24); hud.add_child(tl); var h := Ui.h(16); tl.add_child(h)
-	var lv := PanelContainer.new(); lv.add_theme_stylebox_override("panel", Ui.box(Ui.CYAN, 14, Color.TRANSPARENT, 0, 8)); lv.custom_minimum_size = Vector2(56, 56); lvl_l = Ui.label("1", 28, Ui.NAVY, Ui.F_BOLD); lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(lvl_l); h.add_child(lv); var v := Ui.v(4); h.add_child(v); money_l = Ui.label("Rs 0", 28, Ui.INK, Ui.F_BOLD); money_l.custom_minimum_size.x = 190; v.add_child(money_l); xp_b = Ui.bar(Ui.CYAN, 7); v.add_child(xp_b); money_v = Profile.d.money
+	var lv := PanelContainer.new(); lv.add_theme_stylebox_override("panel", Ui.box(Ui.CYAN, 14, Color.TRANSPARENT, 0, 8)); lv.custom_minimum_size = Vector2(56, 56); lvl_l = Ui.label("1", 28, Ui.NAVY, Ui.F_BOLD); lvl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; lv.add_child(lvl_l); h.add_child(lv); var v := Ui.v(4); h.add_child(v); money_l = Ui.label("Rs 0", 28, Ui.INK, Ui.F_BOLD); money_l.custom_minimum_size.x = 190; v.add_child(money_l); xp_b = Ui.bar(Ui.CYAN, 7); xp_b.add_theme_stylebox_override("fill", _fill()); v.add_child(xp_b); buff_l = Ui.label("", 15, Ui.GREEN); v.add_child(buff_l); money_v = Profile.d.money
 	var tr := Ui.panel(12); tr.set_anchors_preset(Control.PRESET_TOP_RIGHT); tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN; tr.offset_right = -26 if not Config.touch() else -120; tr.offset_left = tr.offset_right; tr.offset_top = 24; hud.add_child(tr); var tv := Ui.h(18); tr.add_child(tv); net_l = Ui.label("", 18, Ui.GREEN, Ui.F_REG); tv.add_child(net_l); clock_l = Ui.label("", 24, Ui.INK, Ui.F_BOLD); tv.add_child(clock_l)
 	peers = Ui.v(6); peers.set_anchors_preset(Control.PRESET_TOP_RIGHT); peers.grow_horizontal = Control.GROW_DIRECTION_BEGIN; peers.offset_right = -30; peers.offset_left = -30; peers.offset_top = 92; peers.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(peers)
 	var mp := Panel.new(); mp.add_theme_stylebox_override("panel", Ui.box(Ui.NAVY, 124, Color(0.45, 0.85, 1.0, 0.55), 3, 0)); mp.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW; mp.size = Vector2(248, 248); mp.set_anchors_preset(Control.PRESET_BOTTOM_LEFT); mp.position = Vector2(28, -276) if not Config.touch() else Vector2(28, 0); mp.offset_left = 28; mp.offset_right = 276; mp.offset_top = -276; mp.offset_bottom = -28; mp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,7 +117,7 @@ func _peers() -> void:
 func _process(dt: float) -> void:
 	if hud and toasts: toasts.modulate.a = 1.0
 	if not hud or not main.playing: return
-	money_v = lerpf(money_v, float(Profile.d.money), 1.0 - exp(-dt * 7.0)); money_l.text = Catalog.money(int(round(money_v))); clock_l.text = main.sky.clock() + ("  Rain" if main.sky.rain > 0.25 else "")
+	money_v = lerpf(money_v, float(Profile.d.money), 1.0 - exp(-dt * 7.0)); money_l.text = Catalog.money(int(round(money_v))); buff_l.text = ("Juice %d s   " % int(main.boost_t) if main.boost_t > 0.0 else "") + ("Earning +%d%%  %d s" % [int(Profile.buff_pct), int(Profile.buff_t)] if Profile.buff_t > 0.0 else ""); buff_l.visible = buff_l.text != ""; clock_l.text = main.sky.clock() + ("  Rain" if main.sky.rain > 0.25 else "")
 	var p: Array = main.prompt() if not blocking() and not main.photo else []; prompt_p.visible = not p.is_empty()
 	if prompt_p.visible: prompt_l.text = p[1]
 	var a: Array = main.acts.text(); act_p.visible = not a.is_empty()
@@ -133,9 +158,13 @@ func on_chat(from: String, t: String, sys: bool) -> void:
 func blocking() -> bool: return scr != null or chat_open
 func _mouse() -> void: if main.playing and not Config.touch() and not Config.shot: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if blocking() else Input.MOUSE_MODE_CAPTURED
 func close_all() -> void:
+	if scr and not Config.shot and scr.get_child_count() > 1:   # screens ease away
+		var o := scr; o.mouse_filter = Control.MOUSE_FILTER_IGNORE; for b in o.find_children("*", "Control", true, false): b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		o.pivot_offset = o.size / 2; var t := o.create_tween().set_parallel(); t.tween_property(o, "modulate:a", 0.0, 0.16); t.tween_property(o, "scale", Vector2.ONE * 1.03, 0.16); t.chain().tween_callback(o.queue_free); scr = null
 	if scr: scr.queue_free(); scr = null
 	scr_name = ""; Net.listen(false); _mouse()
 	if hud: hud.visible = not main.photo
+	if titlec: titlec.visible = true
 func toggle_menu() -> void:
 	if chat_open: end_chat()
 	elif scr: Sfx.ui("back"); close_all()
@@ -144,7 +173,8 @@ func toggle_menu() -> void:
 func refresh() -> void: var n := scr_name; if n != "": open(n, true)
 func open(n: String, again := false) -> void:
 	if scr: scr.queue_free(); scr = null
-	scr_name = n; scr = Control.new(); scr.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(scr); root.move_child(toasts, -1); root.move_child(fade_r, -1); var bg := ColorRect.new(); bg.color = Color(0.012, 0.025, 0.07, 0.72); bg.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(bg); if not again: bg.color.a = 0.0; create_tween().tween_property(bg, "color:a", 0.72, 0.25)
+	scr_name = n; scr = Control.new(); scr.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(scr); root.move_child(toasts, -1); root.move_child(fade_r, -1); var bg := ColorRect.new(); var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/ui_back.gdshader"); bm.set_shader_parameter("accent", Color(Stores.brand(n.substr(5))[0]) if n.begins_with("shop_") else Ui.CYAN); bg.material = bm; bg.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(bg); if not again and not Config.shot: bm.set_shader_parameter("k", 0.0); create_tween().tween_method(func(x): bm.set_shader_parameter("k", x), 0.0, 1.0, 0.3)
+	if titlec: titlec.visible = false
 	Net.listen(n == "menu_multi"); _mouse()
 	if hud: hud.visible = false
 	if n == "map": n = "menu_map"; scr_name = n
@@ -152,20 +182,22 @@ func open(n: String, again := false) -> void:
 	elif n.begins_with("shop_"): _shop(n.substr(5), again)
 	elif n.begins_with("home_"): _home(n.substr(5))
 	elif n == "welcome": _welcome()
-func _frame(title: String, sub: String) -> VBoxContainer:
+func _frame(title: String, sub: String, logo := "") -> VBoxContainer:
 	var m := MarginContainer.new(); m.set_anchors_preset(Control.PRESET_FULL_RECT); for k in ["left", "right"]: m.add_theme_constant_override("margin_" + k, 64)
 	for k in ["top", "bottom"]: m.add_theme_constant_override("margin_" + k, 36)
-	scr.add_child(m); var v := Ui.v(18); m.add_child(v); var h := Ui.h(18); v.add_child(h); var tv := Ui.v(0); Ui.grow(tv); h.add_child(tv); tv.add_child(Ui.label(title, 40, Ui.INK, Ui.F_BOLD)); tv.add_child(Ui.label(sub, 18, Ui.DIM, Ui.F_REG))
+	scr.add_child(m); var v := Ui.v(18); m.add_child(v); var h := Ui.h(18); v.add_child(h)
+	if logo != "": var lp := PanelContainer.new(); lp.add_theme_stylebox_override("panel", Ui.box(Color(1, 1, 1, 0.92) if logo == "codexus" else Color(0.02, 0.025, 0.05, 0.92), 16, Color(1, 1, 1, 0.18), 1, 12)); var lg := TextureRect.new(); lg.texture = load("res://assets/brands/logo_%s.png" % logo); lg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; lg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; var rt := lg.texture.get_size(); lg.custom_minimum_size = Vector2(46.0 * minf(5.0, rt.x / rt.y), 46); lp.add_child(lg); h.add_child(lp); lp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tv := Ui.v(0); Ui.grow(tv); h.add_child(tv); tv.add_child(Ui.label(title, 40, Ui.INK, Ui.F_BOLD)); tv.add_child(Ui.label(sub, 18, Ui.DIM, Ui.F_REG))
 	if main.playing: var c := Ui.panel(12); c.add_child(Ui.label(Catalog.money(Profile.d.money), 24, Ui.GOLD, Ui.F_BOLD)); c.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(c)
-	var x := Ui.button("Close", func(): close_all(), 0); x.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(x); return v
+	var x := Ui.button("Close", func(): close_all(), 0, 20, 0.0, "close"); x.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(x); return v
 
-const TABS := [["map", "Map"], ["journal", "Journal"], ["garage", "Garage"], ["look", "Wardrobe"], ["homes", "Homes"], ["multi", "Play together"], ["settings", "Settings"], ["help", "Help"]]
+const TABS := [["map", "Map", "map"], ["journal", "Journal", "book"], ["garage", "Garage", "car"], ["look", "Wardrobe", "shirt"], ["homes", "Homes", "home"], ["multi", "Play together", "users"], ["settings", "Settings", "gear"], ["help", "Help", "help"]]
 func _menu(tab: String, again: bool) -> void:
 	var names := {"map": ["City map", "Click anywhere to set a route"], "journal": ["Journal", "%s, level %d" % [Catalog.title(Profile.level()), Profile.level()]], "garage": ["Garage", "Choose what to drive today"], "look": ["Wardrobe", "Mix your clothes and colours"], "homes": ["Homes", "Your places around the city"], "multi": ["Play together", "Same Wi Fi or cable network. No internet needed"], "settings": ["Settings", "Make it feel right"], "help": ["Help", "Everything you can press"], "credits": ["Credits", "Made with love for Colombo"]}
 	var v := _frame(names[tab][0], names[tab][1])
 	if main.playing:
 		var tb := Ui.h(8); v.add_child(tb)
-		for t in TABS: var b := Ui.button(t[1], func(): open("menu_" + t[0], true), 3 if t[0] == tab else 0, 18); Ui.grow(b); tb.add_child(b)
+		for t in TABS: var b := Ui.button(t[1], func(): open("menu_" + t[0], true), 3 if t[0] == tab else 0, 17, 0.0, t[2]); Ui.grow(b); tb.add_child(b)
 	var body := Ui.panel(22); Ui.grow(body, true); v.add_child(body); call("_tab_" + tab, body); if not again: Ui.pop(body, 1)
 func _tab_map(b: PanelContainer) -> void:
 	var m := MapView.new(); m.full = true; m.main = main; Ui.grow(m, true); b.add_child(m); var p: Vector3 = main.player_pos(); m.center = Vector2(p.x, p.z); m.zoom = 0.42; m.picked.connect(func(q, n): main.set_dest(q, n); toast("Route set", n, "place"); Sfx.ui("check"))
@@ -190,7 +222,7 @@ func _tab_garage(b: PanelContainer) -> void:
 	for id in Profile.d.vehicles: var c: Dictionary = Catalog.VEHICLES[id]; var bt := Ui.button("%s\n%s" % [c.name, c.type], func(): main.use_vehicle(id); refresh(), 3 if id == Profile.d.current else 0, 19); bt.custom_minimum_size.y = 78; Ui.grow(bt); g.add_child(bt); bt.mouse_entered.connect(func(): pv.show_vehicle(id, Profile.d.vehicles[id]))
 func _tab_look(b: PanelContainer) -> void: _wardrobe(b, false)
 func _tab_homes(b: PanelContainer) -> void:
-	var v := Ui.v(10); b.add_child(Ui.scroll(v)); if Profile.d.homes.is_empty(): v.add_child(Ui.para("You do not own a home yet. Visit the Property Center in Fort to see what is available. Every home gives a fast travel point, a place to rest and a bonus on everything you earn.", 20)); v.add_child(Ui.button("Show me the way", func(): _goto("property_center"), 1))
+	var v := Ui.v(10); b.add_child(Ui.scroll(v)); if Profile.d.homes.is_empty(): v.add_child(Ui.para("You do not own a home yet. Visit the Codexus Property Center in Fort to see what is available. Every home gives a fast travel point, a place to rest and a bonus on everything you earn.", 20)); v.add_child(Ui.button("Show me the way", func(): _goto("property_center"), 1))
 	for id in Profile.d.homes: var p: Dictionary = Catalog.PROPERTIES[id]; var h := Ui.h(8); v.add_child(h); _card(h, p.name, p.about, -1, Ui.GOLD, "Earnings bonus %d percent" % p.bonus); h.add_child(Ui.button("Travel here", func(): Profile.d.home = id; close_all(); main.travel(City.ll(p.lat, p.lon)), 1))
 func _goto(id: String) -> void:
 	for m in main.acts.marks:
@@ -233,18 +265,44 @@ func _tab_help(b: PanelContainer) -> void:
 	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 30); g.add_theme_constant_override("v_separation", 12); b.add_child(Ui.scroll(g))
 	for q in [["Move or drive", "W A S D"], ["Run", "Shift"], ["Interact, get in or out", "E"], ["Drift and hand brake", "Space"], ["Look around", "Mouse"], ["Change view", "C"], ["Lights", "L"], ["Horn", "H"], ["Map", "M"], ["Menu", "Esc"], ["Photo mode", "P"], ["Passenger ride", "G"], ["Bring my vehicle", "B"], ["Back to the road", "R"], ["Stop an activity", "X"], ["Text chat", "T"], ["Talk", "Hold V"], ["Wave", "1"], ["Ayubowan greeting", "2"], ["Dance", "3"]]: g.add_child(Ui.label(q[1], 20, Ui.CYAN, Ui.F_BOLD)); var l := Ui.label(q[0], 20, Ui.INK, Ui.F_REG); Ui.grow(l); g.add_child(l)
 func _tab_credits(b: PanelContainer) -> void:
-	var v := Ui.v(12); b.add_child(Ui.scroll(v)); v.add_child(Ui.label("Codexus Technologies", 34, Ui.CYAN, Ui.F_BOLD)); for t in ["Colombo Cruise is created and published by Codexus Technologies.", "The city follows the real coordinates of roads, water, parks and landmarks in Colombo. Smaller lanes and ordinary buildings are imagined.", "Built with Godot Engine, MIT licence, copyright Juan Linietsky, Ariel Manzur and contributors.", "The human base shape and rig come from MakeHuman, released as CC0.", "Fonts are Outfit and Noto Sans Sinhala, SIL Open Font License.", "All vehicles, brands and shops in the game are fictional. Colombo Cruise is not connected to the owners of the real landmarks it celebrates."]: v.add_child(Ui.para(t, 20))
+	var v := Ui.v(12); b.add_child(Ui.scroll(v)); v.add_child(Ui.label("Codexus Technologies", 34, Ui.CYAN, Ui.F_BOLD)); for t in ["Colombo Cruise is created and published by Codexus Technologies.", "The city follows the real coordinates of roads, water, parks and landmarks in Colombo. Smaller lanes and ordinary buildings are imagined.", "Built with Godot Engine, MIT licence, copyright Juan Linietsky, Ariel Manzur and contributors.", "Walking and running use motion from the CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu, created with funding from NSF EIA 0196217.", "AdLab, Codexus Technologies, CT Agro, CT Electronics, CT Motors, CT Publications, EWOWE, Flaventia, Savion, VAGRONA and XIVIX appear with their own logos and artwork, supplied by Codexus Technologies.", "The human base shape and rig come from MakeHuman, released as CC0.", "Fonts are Outfit and Noto Sans Sinhala, SIL Open Font License.", "The vehicles are original designs made for this game. Colombo Cruise is not connected to the owners of the real landmarks it celebrates."]: v.add_child(Ui.para(t, 20))
 
 # ---------- shops ----------
 func _shop(kind: String, again: bool) -> void:
 	match kind:
 		"vehicle_center": _vshop()
 		"property_center": _pshop()
-		"clothing_center": var v := _frame("Clothing Center", "Fresh looks for the ocean breeze"); var b := Ui.panel(20); Ui.grow(b, true); v.add_child(b); _wardrobe(b, true)
+		"clothing_center": var v := _frame("The collection", "Designed for the ocean city. Pieces with a photo are from the new campaign", "vagrona"); var b := Ui.panel(20); Ui.grow(b, true); v.add_child(b); _wardrobe(b, true)
 		"customization_center": _cshop()
+		_: _bshop(kind)
 	if not again: Ui.pop(scr.get_child(1))
+## one page for every other family store: a big moving advert, then what you can buy
+func _bshop(kind: String) -> void:
+	var sd: Array = Stores.brand(kind); var nm := kind; for s in City.meta.shops: if s.id == kind: nm = s.name
+	var v := _frame(nm, Catalog.STORES.get(kind, ""), sd[1]); var h := Ui.h(22); Ui.grow(h, true); v.add_child(h)
+	var L := Ui.panel(14); Ui.grow(L, true); L.size_flags_stretch_ratio = 0.95; h.add_child(L); var lv := Ui.v(14); L.add_child(lv); for k in 2: var ar := AspectRatioContainer.new(); ar.ratio = 2.0; Ui.grow(ar, true); lv.add_child(ar); var ad := Reel.ad(sd[2]); ad.t = k * 4.5 + k * 2.2; ar.add_child(ad)
+	var bt := Ui.h(12); lv.add_child(bt); if main.boost_t > 0.0: bt.add_child(Ui.label("Juice boost %d s" % int(main.boost_t), 18, Ui.GREEN))
+	if Profile.buff_t > 0.0: bt.add_child(Ui.label("Earning %d percent more for %d s" % [int(Profile.buff_pct), int(Profile.buff_t)], 18, Ui.GOLD))
+	lv.add_child(Ui.para("Things you keep add %.1f percent to everything you earn so far." % Profile.keep_bonus(), 18))
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 12); g.add_theme_constant_override("v_separation", 12); h.add_child(Ui.scroll(g)); var i := 0
+	for id in Catalog.GOODS:
+		var it: Dictionary = Catalog.GOODS[id]; if it.shop != kind: continue
+		var c := Ui.panel(14); Ui.grow(c); g.add_child(c); var cv := Ui.v(8); c.add_child(cv); var own: bool = it.use == "keep" and Profile.d.goods.has(id); var lock: bool = Profile.level() < int(it.level)
+		if it.pic[0] == "product": var im := TextureRect.new(); im.texture = load("res://assets/brands/product_%d.png" % it.pic[1]); im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; im.custom_minimum_size.y = 150; cv.add_child(im); c.mouse_entered.connect(func(): im.pivot_offset = im.size / 2; im.create_tween().tween_property(im, "scale", Vector2.ONE * 1.08, 0.2).set_trans(Tween.TRANS_BACK)); c.mouse_exited.connect(func(): im.create_tween().tween_property(im, "scale", Vector2.ONE, 0.2))
+		else: var im2 := Reel.ad([it.pic[1], 1]); im2.custom_minimum_size.y = 150; cv.add_child(im2)
+		cv.add_child(Ui.label(it.name, 21, Ui.INK, Ui.F_BOLD)); var ab := Ui.para(it.about, 16); ab.size_flags_vertical = Control.SIZE_EXPAND_FILL; cv.add_child(ab)
+		var b := Ui.button("Owned" if own else ("Level %d" % it.level if lock else Catalog.money(it.price)), func(): _take(id), 3 if own else 2, 19, 0.0, "check" if own else ("lock" if lock else "bag")); b.disabled = own or lock; cv.add_child(b); Ui.pop(c, i); i += 1
+func _take(id: String) -> void:
+	var it: Dictionary = Catalog.GOODS[id]; var go := func():
+		var r := Profile.buy_good(id)
+		if r == "" and it.use == "juice": main.boost_t = maxf(main.boost_t, float(it.t))
+		if r == "": Sfx.ui("reward"); toast("Enjoy" if it.use != "keep" else "It is yours", it.name, "star")
+		else: Sfx.ui("fail"); toast("Not this time", r, "info")
+		refresh()
+	if int(it.price) < 700: go.call()
+	else: _confirm(it.name, "Price %s. You will have %s left." % [Catalog.money(it.price), Catalog.money(maxi(0, int(Profile.d.money) - int(it.price)))], go)
 func _confirm(t: String, d: String, cb: Callable) -> void:
-	var o := ColorRect.new(); o.color = Color(0, 0.01, 0.04, 0.6); o.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(o); var c := CenterContainer.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); o.add_child(c); var p := Ui.panel(28); c.add_child(p); var v := Ui.v(14); v.custom_minimum_size.x = 420; p.add_child(v); v.add_child(Ui.label(t, 28, Ui.INK, Ui.F_BOLD)); v.add_child(Ui.para(d, 20)); var h := Ui.h(12); v.add_child(h); var y := Ui.button("Yes, buy it", func(): o.queue_free(); cb.call(), 2, 22); Ui.grow(y); h.add_child(y); var n := Ui.button("Not now", func(): o.queue_free(), 0, 22); Ui.grow(n); h.add_child(n); y.grab_focus(); Ui.pop(p)
+	var o := ColorRect.new(); o.color = Color(0, 0.01, 0.04, 0.6); o.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(o); var c := CenterContainer.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); o.add_child(c); var p := Ui.panel(28); c.add_child(p); var v := Ui.v(14); v.custom_minimum_size.x = 420; p.add_child(v); v.add_child(Ui.label(t, 28, Ui.INK, Ui.F_BOLD)); v.add_child(Ui.para(d, 20)); var h := Ui.h(12); v.add_child(h); var y := Ui.button("Yes, buy it", func(): o.queue_free(); cb.call(), 2, 22, 0.0, "bag"); Ui.grow(y); h.add_child(y); var n := Ui.button("Not now", func(): o.queue_free(), 0, 22); Ui.grow(n); h.add_child(n); y.grab_focus(); Ui.pop(p)
 func _buy(kind: String, id: String, name: String, price: int) -> void:
 	_confirm(name, "Price %s. You will have %s left." % [Catalog.money(price), Catalog.money(maxi(0, int(Profile.d.money) - price))], func():
 		var r := Profile.buy(kind, id)
@@ -253,7 +311,7 @@ func _buy(kind: String, id: String, name: String, price: int) -> void:
 		refresh())
 var sel_v := ""
 func _vshop() -> void:
-	var v := _frame("Vehicle Center", "Sixteen original designs, from tuk tuks to supercars"); var h := Ui.h(22); Ui.grow(h, true); v.add_child(h); var g := Ui.v(8); var sc := Ui.scroll(g); sc.size_flags_stretch_ratio = 0.62; h.add_child(sc); var p := Ui.panel(20); Ui.grow(p, true); h.add_child(p); var pvv := Ui.v(8); p.add_child(pvv); var pv := Preview.new(); Ui.grow(pv, true); pvv.add_child(pv); var info := Ui.v(8); pvv.add_child(info)
+	var v := _frame("CT Motors", "The complete Savion range, from tuk tuks to supercars", "savion"); var h := Ui.h(22); Ui.grow(h, true); v.add_child(h); var g := Ui.v(8); var sc := Ui.scroll(g); sc.size_flags_stretch_ratio = 0.62; h.add_child(sc); var p := Ui.panel(20); Ui.grow(p, true); h.add_child(p); var pvv := Ui.v(8); p.add_child(pvv); var pv := Preview.new(); Ui.grow(pv, true); pvv.add_child(pv); var info := Ui.v(8); pvv.add_child(info)
 	var show := func(id: String):
 		sel_v = id; var c: Dictionary = Catalog.VEHICLES[id]; pv.show_vehicle(id, Profile.d.vehicles.get(id, {"paint": ["c8102e", "9aa3ab", "00b8d4", "f4f4f0"][hash(id) % 4]}))
 		for q in info.get_children(): q.queue_free()
@@ -271,7 +329,7 @@ func _c_act(id: String, put: Callable) -> void:
 func _mark(bs: Array, k: int) -> void:
 	for j in bs.size(): Ui.paint(bs[j], 3 if j == k else 0)
 func _pshop() -> void:
-	var v := _frame("Property Center", "Homes across the city. Each one adds a bonus to everything you earn"); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); v.add_child(Ui.scroll(g)); var i := 0
+	var v := _frame("Property Center", "By Codexus Technologies. Homes across the city. Each one adds a bonus to everything you earn", "codexus"); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); v.add_child(Ui.scroll(g)); var i := 0
 	for id in Catalog.PROPERTIES:
 		var p: Dictionary = Catalog.PROPERTIES[id]; var c := Ui.panel(18); Ui.grow(c); g.add_child(c); var h := Ui.h(16); c.add_child(h); var art := HomeArt.new(); art.seed_v = hash(id); art.tier = i; art.custom_minimum_size = Vector2(190, 150); h.add_child(art); var iv := Ui.v(6); Ui.grow(iv); h.add_child(iv); iv.add_child(Ui.label(p.name, 23, Ui.INK, Ui.F_BOLD)); iv.add_child(Ui.para(p.about, 17)); iv.add_child(Ui.label("Bonus %d percent" % p.bonus, 17, Ui.GREEN)); var own: bool = Profile.owns("home", id); var lock: bool = Profile.level() < p.level; var b := Ui.button("Owned" if own else ("Level %d" % p.level if lock else Catalog.money(p.price)), func(): _buy("home", id, p.name, p.price), 3 if own else 2, 19); b.disabled = own or lock; iv.add_child(b); Ui.pop(c, i); i += 1
 var slot := "top"
@@ -288,16 +346,18 @@ func _wardrobe(b: PanelContainer, shop: bool) -> void:
 		var c: Dictionary = Catalog.CLOTHES[id]; if c.slot != slot: continue
 		var own: bool = Profile.owns("cloth", id); if not own and not shop: continue
 		var lock: bool = Profile.level() < c.level and not own; var bt := Ui.button(c.name + "\n" + ("Wearing" if lk[slot] == id else ("Owned" if own else ("Level %d" % c.level if lock else Catalog.money(c.price)))), func(): _c_act(id, put), 3 if lk[slot] == id else 0, 18); bt.custom_minimum_size.y = 70; bt.disabled = lock; Ui.grow(bt); g.add_child(bt)
+		if c.has("photo"): var ph := AtlasTexture.new(); ph.atlas = load("res://assets/brands/ads_tall.jpg"); var ce := ph.atlas.get_size() / Vector2(6, 4); ph.region = Rect2(Vector2(int(c.photo) % 6, int(c.photo) / 6) * ce + Vector2(0, ce.y * 0.13), Vector2(ce.x, ce.y * 0.56)); bt.icon = ph; bt.add_theme_constant_override("icon_max_width", 92); bt.custom_minimum_size.y = 104; bt.alignment = HORIZONTAL_ALIGNMENT_LEFT; for q in ["normal", "hover", "pressed", "focus", "disabled"]: bt.add_theme_color_override("icon_%s_color" % q, Color.WHITE)
 		if not own: bt.mouse_entered.connect(func(): var t := lk.duplicate(); t[slot] = id; pv.show_person(Profile.resolve(t))); bt.mouse_exited.connect(func(): pv.show_person(Profile.resolve(lk)))
-	if slot != "glass": R.add_child(Ui.label("Colour", 18, Ui.DIM)); _sw(R, Catalog.SWATCH.map(func(c): return Color(c)), func(i): put.call(slot + "_c", Catalog.SWATCH[i]), Catalog.SWATCH.find(String(lk.get(slot + "_c", ""))))
-	if not shop: R.add_child(Ui.gap(4)); R.add_child(Ui.button("Find the Clothing Center", func(): _goto("clothing_center")))
+	if Catalog.CLOTHES.get(lk[slot], {}).has("c"): R.add_child(Ui.para("This piece keeps the colours of its design."))
+	elif slot != "glass": R.add_child(Ui.label("Colour", 18, Ui.DIM)); _sw(R, Catalog.SWATCH.map(func(c): return Color(c)), func(i): put.call(slot + "_c", Catalog.SWATCH[i]), Catalog.SWATCH.find(String(lk.get(slot + "_c", ""))))
+	if not shop: R.add_child(Ui.gap(4)); R.add_child(Ui.button("Find the VAGRONA store", func(): _goto("clothing_center")))
 func _sw(par: Control, cols: Array, cb: Callable, cur: int) -> void:
 	var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 8); f.add_theme_constant_override("v_separation", 8); par.add_child(f); var all := []
 	for i in cols.size():
 		var b := Button.new(); b.custom_minimum_size = Vector2(44, 44); var mk := func(on): for s in ["normal", "hover", "pressed", "focus"]: b.add_theme_stylebox_override(s, Ui.box(cols[i], 22, Color.WHITE if on else Color(1, 1, 1, 0.2), 3 if on else 1, 0))
 		mk.call(i == cur); all.append(mk); b.pressed.connect(func(): all.map(func(m): m.call(m == mk)); Sfx.ui("click"); cb.call(i)); f.add_child(b)
 func _cshop() -> void:
-	var id: String = Profile.d.current; var sp: Dictionary = Profile.d.vehicles[id].duplicate(); var v := _frame("Customization Center", "Paint and wheels for your " + Catalog.VEHICLES[id].name); var h := Ui.h(24); Ui.grow(h, true); v.add_child(h); var p := Ui.panel(12); Ui.grow(p, true); h.add_child(p); var pv := Preview.new(); p.add_child(pv); pv.show_vehicle(id, sp); var rp := Ui.panel(20); Ui.grow(rp, true); rp.size_flags_stretch_ratio = 0.7; h.add_child(rp); var R := Ui.v(12); rp.add_child(Ui.scroll(R)); var pay: Array = [null]
+	var id: String = Profile.d.current; var sp: Dictionary = Profile.d.vehicles[id].duplicate(); var v := _frame("CT Motors Studio", "Paint and wheels for your " + Catalog.VEHICLES[id].name, "motors"); var h := Ui.h(24); Ui.grow(h, true); v.add_child(h); var p := Ui.panel(12); Ui.grow(p, true); h.add_child(p); var pv := Preview.new(); p.add_child(pv); pv.show_vehicle(id, sp); var rp := Ui.panel(20); Ui.grow(rp, true); rp.size_flags_stretch_ratio = 0.7; h.add_child(rp); var R := Ui.v(12); rp.add_child(Ui.scroll(R)); var pay: Array = [null]
 	var up := func(): pv.item.spec = sp.duplicate(); pv.item.restyle(); var c := Profile.style_price(id, sp); pay[0].text = "Choose something new" if c == 0 else "Apply for " + Catalog.money(c); pay[0].disabled = c == 0
 	var pk := Catalog.PAINTS.keys(); var name_l := Ui.label("Paint   " + Catalog.PAINTS[sp.paint], 20, Ui.GOLD); R.add_child(name_l); _sw(R, pk.map(func(c): return Color(c)), func(i): sp.paint = pk[i]; name_l.text = "Paint   " + Catalog.PAINTS[pk[i]]; up.call(), pk.find(sp.paint))
 	R.add_child(Ui.label("Finish", 20, Ui.GOLD)); var fr := GridContainer.new(); fr.columns = 2; R.add_child(fr); var fb := []
@@ -310,7 +370,7 @@ func _cshop() -> void:
 func _home(id: String) -> void:
 	var p: Dictionary = Catalog.PROPERTIES[id]; var c := CenterContainer.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(c); var b := Ui.panel(28); c.add_child(b); var v := Ui.v(12); v.custom_minimum_size.x = 480; b.add_child(v); v.add_child(Ui.label(p.name, 32, Ui.INK, Ui.F_BOLD)); v.add_child(Ui.para(p.about, 20))
 	if Profile.owns("home", id): Profile.d.home = id; for q in [["Rest until sunrise", 6.0], ["Rest until noon", 12.0], ["Rest until sunset", 17.4], ["Rest until night", 20.0]]: v.add_child(Ui.button(q[0], func(): close_all(); main.rest(q[1]), 0, 21))
-	else: v.add_child(Ui.para("Available at the Property Center for %s from level %d." % [Catalog.money(p.price), p.level], 20)); v.add_child(Ui.button("Show me the way", func(): _goto("property_center"), 1))
+	else: v.add_child(Ui.para("Available at the Codexus Property Center for %s from level %d." % [Catalog.money(p.price), p.level], 20)); v.add_child(Ui.button("Show me the way", func(): _goto("property_center"), 1))
 	v.add_child(Ui.button("Close", func(): close_all())); Ui.pop(b)
 func _welcome() -> void:
 	var c := CenterContainer.new(); c.set_anchors_preset(Control.PRESET_FULL_RECT); scr.add_child(c); var b := Ui.panel(30); c.add_child(b); var h := Ui.h(30); b.add_child(h); var pv := Preview.new(); pv.custom_minimum_size = Vector2(380, 560); h.add_child(pv); var v := Ui.v(14); v.custom_minimum_size.x = 520; h.add_child(v); var lk := Profile.look(); pv.show_person(Profile.resolve(lk)); v.add_child(Ui.label("ආයුබෝවන්", 40, Ui.GOLD, Ui.F_SI)); v.add_child(Ui.label("Welcome to Colombo", 34, Ui.INK, Ui.F_BOLD)); v.add_child(Ui.para("You have a small car, a little money and a whole city by the sea. Who will you be?", 20)); var nm := Ui.field("Your name", "", 18); v.add_child(nm)

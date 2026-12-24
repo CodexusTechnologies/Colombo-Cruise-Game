@@ -18,7 +18,7 @@ func get_s(n: String) -> AudioStream:
 	if n in ["music", "sea", "city", "birds", "night", "rain"]: s = load(D + n + ".ogg"); s.loop = true
 	else:
 		s = load(D + n + ".wav")
-		if n.begins_with("eng_") or n.begins_with("horn_") or n == "skid": s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = int(s.get_length() * s.mix_rate)
+		if n.begins_with("eng_") or n.begins_with("horn_") or n in ["skid", "road"]: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_end = int(s.get_length() * s.mix_rate)
 	_c[n] = s; return s
 func engine(e: String) -> AudioStream: return get_s("eng_" + e)
 func horn(k: String) -> AudioStream: return get_s("horn_" + k)

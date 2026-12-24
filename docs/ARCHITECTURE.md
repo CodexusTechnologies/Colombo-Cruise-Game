@@ -11,6 +11,7 @@ The game uses Godot 4.4.1 and GDScript. All models, textures and sounds are gene
 | `game/scripts/net` | Local network play, text chat and voice chat |
 | `game/scripts/ui` | HUD, menus, shops, map and touch controls |
 | `game/shaders` | Buildings, ground, water, sky, cloth, hair, foliage |
+| `game/assets/brands` | Logos, adverts, prints and product pictures of the family brands |
 | `game/tests` | Automated checks and the picture tool |
 | `tools` | Generators for the city, landmarks, vehicles, people, textures and audio |
 | `installers` | Windows installer script |
@@ -34,6 +35,20 @@ python tools/build_world.py
 git clone https://github.com/makehumancommunity/makehuman
 python tools/build_characters.py makehuman/makehuman/data
 ```
+
+## Brands and adverts
+
+`tools/build_brands.py` turns a folder with one subfolder per business into every logo, advert, sign, shop window, clothing print and product picture used in the game:
+
+```
+python tools/build_brands.py path/to/Businesses
+```
+
+All digital boards share two materials. `ad.gdshader` reads one large picture with many adverts, and each board stores its own playlist in its second set of texture coordinates. That way hundreds of animated boards cost very little. `game/scripts/world/stores.gd` dresses the stores and brings in staff and display vehicles only when a player is near.
+
+## Movement
+
+`tools/build_motion.py` prepares walking, brisk walking and running loops from the CMU Graphics Lab Motion Capture Database. `person.gd` mixes them by speed so that the feet match the ground. `vehicle.gd` drives with a simple tyre model, a sprung body and wheels that stay on the road. `res://tests/handling.tscn` measures the steering of several vehicles to the left and to the right.
 
 ## Local network play
 

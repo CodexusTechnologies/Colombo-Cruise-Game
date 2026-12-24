@@ -17,7 +17,7 @@ func _ready() -> void:
 	while Time.get_ticks_msec() - T0 < (26000 if host else 30000):
 		await get_tree().process_frame; var s := (Time.get_ticks_msec() - T0) / 1000.0
 		if s > 4 and not said: said = true; Net.say("Hello from " + Profile.d.name)
-		if s > 5 and not spoke and not host: spoke = true; var b := PackedByteArray(); b.resize(800); b.fill(140); Net._voice.rpc(b); m.emote("wave")
+		if s > 5 and s < 8 and not host and Engine.get_process_frames() % 4 == 0: var b := PackedByteArray(); b.resize(800); b.fill(140); Net._voice.rpc(b); if not spoke: spoke = true; m.emote("wave")
 		if s > 6 and s < 6.05: for id in m.remotes: print(tag, "sees ", Net.players[id].name, " car ", m.remotes[id].car.id, " at ", m.remotes[id].p.global_position.round(), " me ", m.player_pos().round(), " hour ", snappedf(m.sky.hour, 0.1), " emote ", m.remotes[id].p.emote, " talking ", Net.is_talking(id) or Net.talking.has(id))
 		if host and s > 8 and not started: started = true; Net.start_event({"kind": "race", "id": "galle_sprint"})
 		if s > 13 and s < 13.05: print(tag, "race on ", m.acts.cur.get("name", "none"), " in car ", m.in_car, " remote inside ", m.remotes.values().map(func(r): return r.inside))

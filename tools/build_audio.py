@@ -14,7 +14,11 @@ pulse = np.zeros(N);
 for i in range(52): a = int(i*N/52); q = np.arange(min(900, N-a)); pulse[a:a+len(q)] += np.exp(-q/170)*np.sin(2*np.pi*190*q/SR*(1-q/3000))*(1.0 if i % 2 else .8)
 save("eng_tuk", pulse+band(N,500,3000,.3)*.09); save("eng_ev", sum(np.sin(2*np.pi*f*t)*a for f, a in ((220,.6),(331,.3),(442,.25),(883,.1)))+band(N,300,1500,.5)*.2)
 sq = lambda f: np.tanh(3*np.sin(2*np.pi*f*t)); save("horn_car", sq(415)+sq(523)); save("horn_bus", sq(233)+sq(294)+.6*sq(349)); save("horn_tuk", sq(622)*(1+.2*np.sin(2*np.pi*30*t))); save("horn_bike", sq(740)+.4*sq(932))
-save("skid", band(N,700,2100)*(1+.3*np.sin(2*np.pi*9*t))+.4*np.sin(2*np.pi*(940+30*np.sin(2*np.pi*4*t))*t))
+def skid():   # rubber on tar: noise shaped by a few wandering resonances, no steady whistle
+    K = SR*4; f = np.fft.rfftfreq(K, 1/SR); s = r.normal(size=len(f))+1j*r.normal(size=len(f)); g = sum(a*np.exp(-((f-c)/w)**2) for c, w, a in ((620,90,.8),(930,130,1),(1430,210,.55),(2300,600,.2),(300,160,.35))); x = np.fft.irfft(s*g, K); lf = np.fft.rfft(r.normal(size=K)); lf[np.fft.rfftfreq(K, 1/SR) > 14] = 0; e = np.fft.irfft(lf, K); e = e/np.abs(e).max(); return x*(1+.45*e)
+save("skid", skid(), .7)
+def road(): K = SR*4; f = np.fft.rfftfreq(K, 1/SR); s = r.normal(size=len(f))+1j*r.normal(size=len(f)); s *= (f > 40)*1/(1+(f/420)**2)+.05*np.exp(-((f-1000)/500)**2); return np.fft.irfft(s, K)
+save("road", road(), .7)
 def amb(n, f): x = f(n+SR); k = np.linspace(0,1,SR); x[:SR] = x[:SR]*np.sqrt(k)+x[n:]*np.sqrt(1-k); return x[:n]
 M = SR*12; save("sea", amb(M, lambda n: band(n,60,2600,.55)*(.35+.65*np.clip(np.sin(2*np.pi*np.arange(n)/SR/6.0),0,1)**1.5))); save("rain", amb(SR*6, lambda n: band(n,600,9000,.25)+.4*band(n,2500,12000)))
 def city(n):

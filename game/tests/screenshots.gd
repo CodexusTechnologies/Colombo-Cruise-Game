@@ -49,7 +49,7 @@ func s_scenes() -> void:
 	m.sky.rain = 0.9; m.sky.rain_goal = 0.9; for i in 25: m.look_t = 0; await get_tree().process_frame
 	await shot("rain", 1); m.sky.rain = 0; m.sky.rain_goal = 0
 func s_people() -> void:
-	m.ui.hud.visible = false; at(6.9366, 79.8527, 9.6); m.body.visible = false; m.set_process(false); m.traffic.set_process(false); var l := Roads.lane(m.car.global_position, 6.0); var f := Vector3(-sin(l[1]), 0, -cos(l[1])); var r := Vector3(-f.z, 0, f.x); m.car.visible = false
+	m.ui.hud.visible = false; at(6.9366, 79.8527, 9.6); m.sky.update(0.0); m.city.set_night(0.0, 0.8); m.body.visible = false; m.set_process(false); m.traffic.set_process(false); var l := Roads.lane(m.car.global_position, 6.0); var f := Vector3(-sin(l[1]), 0, -cos(l[1])); var r := Vector3(-f.z, 0, f.x); m.car.visible = false
 	for i in 6:
 		var p := Person.new(); m.traffic.rng.seed = i * 7 + 3; p.look.merge(m.traffic.random_look(), true); add_child(p); p.global_position = l[0] + f * (6.0 + (i % 3) * 1.1) + r * (i * 0.9 - 1.6); p.rotation.y = l[1] + PI + (i - 2.5) * 0.15; p.speed = [1.4, 0.0, 1.4, 0.0, 1.3, 1.5][i]; p.phase = i * 0.21; if i == 1: p.play_emote("ayubowan", 100); if i == 3: p.play_emote("wave", 100)
 	m.cam.fov = 40; m.cam.look_at_from_position(l[0] + Vector3(0, 1.55, 0) + r * 0.5, l[0] + f * 8.0 + Vector3(0, 1.2, 0) + r * 0.6); await shot("people", 8); m.cam.fov = 60; m.cam.look_at_from_position(l[0] + Vector3(0, 2.2, 0) - f * 25.0, l[0] - f * 55.0 + Vector3(0, 4.0, 0)); await shot("shops", 10)
@@ -72,3 +72,30 @@ func s_race() -> void:
 func s_retake() -> void:
 	await view("town_hall", "town_hall", Vector3(35, 7, 112), 20, 9.0, 56); for i in 30: m.sky.update(0.0); await get_tree().process_frame
 	await shot("town_hall", 1); await view("parliament", "old_parliament", Vector3(-62, 12, 40), 10, 16.6, 60); await view("lotus", "lotus_tower", Vector3(-330, 45, 150), 150, 18.25, 66); await view("lotus_night", "lotus_tower", Vector3(-420, 30, 60), 140, 20.0, 62); await view("mosque", "red_mosque", Vector3(12, 4, 46), 12, 9.5, 58); await s_race()
+## places the camera with a store or bus halt local offset
+func store(n: String, id: String, off: Vector3, aim: Vector3, h: float, fov := 55.0) -> void:
+	var g: Node3D = m.city.shop_nodes[id]; await free_cam(n, g.global_transform, off, aim, h, fov)
+func free_cam(n: String, t: Transform3D, off: Vector3, aim: Vector3, h: float, fov := 55.0, wait := 14) -> void:
+	m.set_process(false); m.traffic.set_process(false); if m.body: m.body.visible = false; m.car.visible = false; m.ui.hud.visible = false
+	m.sky.hour = h; m.sky.paused = true; m.sky.update(0.0); m.city.set_night(m.sky.night, 0.88); m.cam.fov = fov; m.cam.look_at_from_position(t * off, t * aim); m.city.focus = t * off; m.city.stream(true); m.city.grass.tick(m.city.focus, true); for i in 3: Stores.tick(m.city.shop_nodes, m.city.focus, m.city)
+	if m.sky.has_method("settle"): m.sky.settle()
+	await shot(n, wait)
+func halt(k: int) -> Transform3D:
+	var l := []; for c in City.meta.chunks.values(): if c.has("halt"): var a := City.floats(c.halt); for i in range(0, a.size(), 4): l.append(Transform3D(Basis(Vector3.UP, a[i + 2]), Vector3(a[i], 0.13, a[i + 1])))
+	return l[k % l.size()]
+func s_ads() -> void:
+	await store("st_wear", "clothing_center", Vector3(-15, 3.2, 27), Vector3(0, 4.6, 8), 16.6); await store("st_wear_in", "clothing_center", Vector3(0, 1.9, 9.5), Vector3(-6, 1.7, -4), 16.6, 70); await store("st_cars_night", "vehicle_center", Vector3(16, 2.6, 27), Vector3(0, 4.6, 8), 19.6)
+	await free_cam("halt", halt(20), Vector3(-6.5, 1.9, 6.0), Vector3(1.0, 1.4, 0), 9.5); await free_cam("halt_night", halt(20), Vector3(6.0, 1.9, 6.5), Vector3(0.0, 1.5, 0), 19.8)
+	var tg := Transform3D(Basis(), City.ll(6.9262, 79.8452)); await free_cam("green", tg, Vector3(0, 1.7, 0), Vector3(40, 8, -60), 16.8, 62)
+	await free_cam("street", halt(60), Vector3(3, 1.8, 5.0), Vector3(60, 9, 3), 17.2, 62)
+func s_title2() -> void:
+	await shot("title0", 40)
+	for i in [1, 2, 3, 4, 6]: m.reel_i = i - 1; m.reel_next(); m.city.focus = m.reel_at(i); m.city.stream(true); m.reel_t = 3.0; await shot("title%d" % i, 10)
+func s_brand() -> void:
+	Profile.d.xp = 30000; Profile.d.money = 250000; Profile.d.goods = ["spice_1"]
+	for t in ["flaventia", "ewowe", "clothing_center", "vehicle_center", "publications"]: m.ui.open("shop_" + t); await shot("shop_" + t, 14)
+	m.ui.open("menu_journal"); await shot("menu_journal", 10); m.ui.close_all()
+func s_near() -> void:
+	await store("st_wear", "clothing_center", Vector3(-15, 3.2, 27), Vector3(0, 4.6, 8), 16.6); await store("st_wear_in", "clothing_center", Vector3(3, 1.75, 6.5), Vector3(-9, 1.5, 1), 16.6, 62); await store("st_cars_night", "vehicle_center", Vector3(16, 2.6, 27), Vector3(0, 4.6, 8), 19.6); await store("st_juice", "flaventia", Vector3(7, 1.7, 1), Vector3(16, 1.5, -2), 10.0, 60); await store("st_books", "publications", Vector3(-2, 1.8, 7), Vector3(9, 1.3, -4), 10.0, 62)
+	await free_cam("halt", halt(20), Vector3(-6.5, 1.9, 6.0), Vector3(1.0, 1.4, 0), 9.5)
+	var l: Dictionary = Activities.landmark("town_hall"); await free_cam("park", Transform3D(Basis(), Vector3(l.x, 0, l.z + 150)), Vector3(0, 1.5, 0), Vector3(-10, 9, -100), 16.4, 58)

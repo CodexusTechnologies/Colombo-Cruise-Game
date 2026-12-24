@@ -12,6 +12,7 @@ const HEIGHT := [-1.3, 0.0, 0.13, 0.10, 0.10, 0.05, 0.10]
 var near := {}
 var pending := {}
 var focus := Vector3.ZERO
+var hint := Vector3.INF   ## a second place to prepare, used by the start screen film
 var gm := {}
 var far_mat: ShaderMaterial
 var lamps: PackedVector3Array = []
@@ -22,6 +23,7 @@ var bench_mesh: Mesh
 var train: Node3D
 var rail := PackedVector2Array(); var rail_len := 0.0; var train_s := 200.0; var train_v := 14.0
 var shop_nodes := {}
+var grass: Grass
 var sea: MeshInstance3D; var sea_far: MeshInstance3D
 var _t := 0.0
 
@@ -56,11 +58,11 @@ static func area_name(p: Vector3) -> String:
 
 func _ready() -> void:
 	load_data()
-	gm = {"asphalt": Mats.ground("asphalt", "asphalt_n", 0.22, 0.86, Color(0.78, 0.78, 0.80), 1.0), "walk": Mats.ground("paving", "paving_n", 0.33, 0.85, Color(0.95, 0.92, 0.88), 0.5, 0.2), "green": Mats.ground("grass", "grass_n", 0.30, 0.95, Color(0.92, 1.0, 0.82), 0.0, 0.5), "ground": Mats.ground("ground", "grass_n", 0.16, 0.95, Color(0.86, 0.9, 0.8), 0.25, 0.5), "beach": Mats.ground("sand", "sand_n", 0.2, 0.95, Color.WHITE, 0.0, 0.3), "rail": Mats.ground("ground", "asphalt_n", 0.5, 0.95, Color(0.55, 0.5, 0.48), 0.0, 0.3)}
+	gm = {"asphalt": Mats.ground("asphalt", "asphalt_n", 0.22, 0.86, Color(0.78, 0.78, 0.80), 1.0), "walk": Mats.ground("paving", "paving_n", 0.33, 0.85, Color(0.95, 0.92, 0.88), 0.5, 0.2), "green": Mats.ground("grass", "grass_n", 0.30, 0.95, Color(0.92, 1.0, 0.82), 0.0, 0.5), "ground": Mats.ground("grass", "grass_n", 0.24, 0.95, Color(0.95, 0.96, 0.72), 0.2, 0.7), "beach": Mats.ground("sand", "sand_n", 0.2, 0.95, Color.WHITE, 0.0, 0.3), "rail": Mats.ground("ground", "asphalt_n", 0.5, 0.95, Color(0.55, 0.5, 0.48), 0.0, 0.3)}
 	far_mat = Mats.facade(-1); far_mat.set_shader_parameter("fixed_style", -1)
 	for k in ["rain", "palm", "flower"]: tree_mesh[k] = [_prop("tree_" + k), _prop("tree_" + k + "_far")]
 	lamp_mesh = _prop("lamp"); bench_mesh = _prop("bench")
-	_water(); _landmarks(); _floor()
+	_mat("window"); Mats.ads(false); Mats.ads(true); _water(); _landmarks(); _floor(); grass = Grass.new(); add_child(grass)
 	for k in meta.chunks:
 		var c: Dictionary = meta.chunks[k]
 		if c.has("lamp"):
@@ -182,12 +184,8 @@ func _landmarks() -> void:
 		var shop: bool = l.has("area"); var g: Node3D = load("res://assets/models/landmarks/%s.glb" % (("shop_" if shop else "") + l.id)).instantiate(); Mats.apply(g); add_child(g)
 		g.position = Vector3(l.x, 0.1 if l.id != "galle_face_pier" and l.id != "seema_malaka" else 0.0, l.z); g.rotation.y = deg_to_rad(l.rot); shop_nodes[l.id] = g
 		for mi in g.find_children("*", "MeshInstance3D", true, false):
-			var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var cs := CollisionShape3D.new(); var sp := ConcavePolygonShape3D.new(); sp.set_faces(mi.mesh.get_faces()); sp.backface_collision = true; cs.shape = sp; b.add_child(cs); mi.add_child(b)
-		if shop:
-			var tl := Label3D.new(); tl.text = String(l.name).to_upper(); tl.font = load("res://assets/fonts/Outfit-ExtraBold.ttf"); tl.font_size = 220; tl.pixel_size = 0.0075; tl.outline_size = 0; tl.modulate = Color(0.75, 0.95, 1.0) * 1.6; var ab := AABB()
-			for mi in g.find_children("*", "MeshInstance3D", true, false): ab = ab.merge(mi.get_aabb())
-			tl.position = Vector3(0, ab.end.y + 0.9, 13.6 if l.id != "property_center" and l.id != "clothing_center" else 12.6); g.add_child(tl)
-			for i in 3: var ol := OmniLight3D.new(); ol.position = Vector3((i - 1) * 10.0, 5.0, 2.0); ol.omni_range = 16.0; ol.light_energy = 1.3; ol.light_color = Color(0.95, 0.97, 1.0); ol.distance_fade_enabled = true; ol.distance_fade_begin = 90.0; g.add_child(ol)
+			var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var cs := CollisionShape3D.new(); var sp := ConcavePolygonShape3D.new(); sp.set_faces(mi.mesh.get_faces()); sp.backface_collision = true; b.name = "solid"; cs.shape = sp; b.add_child(cs); mi.add_child(b)
+		if shop: Stores.dress(g, l.id)
 	_lotus_lights()
 
 var lotus_l: Array[Light3D] = []
@@ -202,12 +200,13 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam: focus = cam.global_position
 	sea.position.x = snappedf(focus.x, 10.0); sea.position.z = snappedf(focus.z, 10.0)
-	if _t <= 0.0: _t = 0.25; stream()
+	if _t <= 0.0: _t = 0.25; stream(); Stores.tick(shop_nodes, focus, self); grass.tick(focus)
 
 func stream(all := false) -> void:
 	var R := Config.view_dist(); var CH: float = meta.chunk; var want := []
 	for k in meta.chunks:
 		var p: PackedStringArray = k.split(","); var cx := (int(p[0]) + 0.5) * CH; var cz := (int(p[1]) + 0.5) * CH; var d := Vector2(maxf(0.0, absf(cx - focus.x) - CH / 2), maxf(0.0, absf(cz - focus.z) - CH / 2)).length()
+		if hint != Vector3.INF: d = minf(d, Vector2(maxf(0.0, absf(cx - hint.x) - CH / 2), maxf(0.0, absf(cz - hint.z) - CH / 2)).length() + 200.0)
 		if d < R: want.append([d, k])
 		elif d > R + 160.0 and near.has(k): near[k].queue_free(); near.erase(k); if far_nodes.has(k): far_nodes[k].visible = true
 	want.sort_custom(func(a, b): return a[0] < b[0])
@@ -266,12 +265,14 @@ class Surf:
 	func size() -> int: return v.size()
 
 func _build(k: String) -> Dictionary:
-	var c: Dictionary = meta.chunks[k]; var out := {"mesh": null, "mark": null, "body": [], "multi": []}; var F := Surf.new(); var R := Surf.new(); var S := Surf.new(); var P := Surf.new(); var G := Surf.new()
+	var c: Dictionary = meta.chunks[k]; var out := {"mesh": null, "mark": null, "body": [], "multi": []}; var F := Surf.new(); var R := Surf.new(); var S := Surf.new(); var P := Surf.new(); var G := Surf.new(); var A := Surf.new(); var T := Surf.new(); var V := Surf.new(); var C := Surf.new()
+	var hp := []
+	if c.has("halt"): var ha := floats(c.halt); for i in range(0, ha.size(), 4): hp.append(Vector2(ha[i], ha[i + 1]))
 	if c.has("bld"):
 		var a := floats(c.bld)
 		for i in range(0, a.size(), 8):
 			var w := a[i + 2]; var d := a[i + 3]; var h := a[i + 5]; var st := int(a[i + 6]); var r := a[i + 7]; var b := Transform3D(Basis(Vector3.UP, -a[i + 4]), Vector3(a[i], 0.1, a[i + 1])); var rg := RandomNumberGenerator.new(); rg.seed = int(r * 1e6)
-			for q in [F, R, S, P, G]: q.b = b; q.seed = r
+			for q in [F, R, S, P, G, A, T, V]: q.b = b; q.seed = r
 			var t := tint(st, r); F.col = Color(t.r, t.g, t.b, st / 8.0); P.col = t * 0.9; R.col = Color.WHITE
 			var bs := BoxShape3D.new(); bs.size = Vector3(w, maxf(h, 4.0), d); out.body.append([bs, b.translated_local(Vector3(0, h / 2, 0))])
 			match st:
@@ -283,6 +284,10 @@ func _build(k: String) -> Dictionary:
 					elif r > 0.25:
 						var y := ph + 3.6 * 2
 						while y < h - 3: P.box(0, y, 0, w + 0.7, 0.4, d + 0.7); y += 3.6 * 3
+					if h > 24.0 and rg.randf() < 0.5:   # a giant digital wall, or tall banners beside the windows
+						var bw2 := minf(w * 0.74, 17.0); var by := ph + 3.0 + bw2 * 0.25 + rg.randf() * maxf(0.0, minf(h - ph - bw2 * 0.5 - 6.0, 16.0)); _screen(P, A, Vector3(0, by, d / 2 + 0.75), 0.0, bw2, false, rg)
+					elif h > 24.0 and rg.randf() < 0.45:
+						var bh := minf(h - ph - 4.0, 15.0); for sx_ in [-1.0, 1.0]: _screen(P, T, Vector3(sx_ * (w * 0.5 - bh / 3.0 - 0.8), ph + 2.0 + bh / 2, d / 2 + 0.6), 0.0, bh / 1.5, true, rg)
 				1:
 					F.box(0, 0, 0, w, h, d, 0.0, 15); var y1 := 3.1; var bw := w * (0.86 if r > 0.4 else 0.42); var two := r <= 0.4
 					while y1 < h - 1.0:
@@ -290,20 +295,29 @@ func _build(k: String) -> Dictionary:
 							P.col = Color(0.90, 0.88, 0.84); P.box(sx_ * w, y1 - 0.02, d / 2 + 0.7, bw, 0.18, 1.4); G.box(sx_ * w, y1 + 0.16, d / 2 + 1.36, bw, 0.95, 0.04, 0, 1)
 						y1 += 3.1
 					P.col = t * 0.95; P.box(0, h, 0, w + 0.4, 1.0, d + 0.4); P.box(w * 0.2, h + 1.0, -d * 0.15, 4.5, 2.8, 4.5); P.col = Color(0.03, 0.03, 0.035); P.box(-w * 0.2, h + 1.0, 0, 1.6, 1.7, 1.6); P.box(-w * 0.2 + 2.0, h + 1.0, 0, 1.6, 1.7, 1.6)
+					if h > 18.0 and rg.randf() < 0.28:   # roof board on a steel frame
+						var bw3 := minf(w * 0.8, 13.0); P.col = Color(0.16, 0.17, 0.18); for sx_ in [-0.36, 0.0, 0.36]: P.box(sx_ * bw3, h + 1.0, d / 2 - 1.0, 0.22, 2.2, 0.22); P.box(sx_ * bw3, h + 1.0, d / 2 - 2.6, 0.16, 3.6, 0.16)
+						_screen(P, A, Vector3(0, h + 2.4 + bw3 * 0.25, d / 2 - 0.8), 0.0, bw3, false, rg)
 				2:
 					F.box(0, 0, 0, w, h, d, 0.0, 15); P.col = t * 0.95; P.box(0, h, 0, w, 0.85, d)
 					# open shop front, shutter and bilingual sign
-					var n := maxi(1, int(w / 4.2)); P.col = Color(0.10, 0.085, 0.07)
+					var n := maxi(1, int(w / 4.2)); var si := rg.randi() % 32; var bc := Color(BRAND_C[BRAND_OF[si]])
 					for s in n:
 						var x := (s + 0.5) / n * w - w / 2; var sw_ := w / n - 0.7; var open := rg.randf() < 0.7
-						P.col = Color(0.075, 0.06, 0.05) if open else Color(0.42, 0.46, 0.48) * rg.randf_range(0.6, 1.1); P.box(x, 0, d / 2 + 0.03, sw_, 2.65, 0.06, 0, 1)
-						if open: G.box(x, 2.3, d / 2 + 0.1, sw_ * 0.8, 0.1, 0.06, 5.0, 1); P.col = Color.from_hsv(rg.randf(), 0.55, 0.55); P.box(x - sw_ * 0.25, 0, d / 2 + 0.35, sw_ * 0.4, 0.8, 0.5); P.col = Color.from_hsv(rg.randf(), 0.6, 0.6); P.box(x + sw_ * 0.27, 0, d / 2 + 0.3, sw_ * 0.3, 1.1, 0.4)
-					var si := rg.randi() % 32; var u0 := Vector2((si % 2) * 0.5, (si / 2) / 16.0); var sgw := minf(w * 0.86, 6.0); var o := S.v.size(); S.box(0, 2.95, d / 2 + 0.12, sgw, sgw / 4.0 if sgw / 4.0 < 1.5 else 1.5, 0.16, 0, 1)
+						if open:   # glazed shop window showing the brand inside
+							var o2 := V.v.size(); V.box(x, 0.35, d / 2 + 0.04, sw_, 2.35, 0.06, 0, 1); var cx := Vector2((si % 4) * 0.25, (si / 4) * 0.125); var a0 := (s + 0.04) / n; var a1 := (s + 0.96) / n
+							for q in [Vector2(a0, 0.98), Vector2(a0, 0.02), Vector2(a1, 0.02), Vector2(a0, 0.98), Vector2(a1, 0.02), Vector2(a1, 0.98)]: V.u[o2] = cx + q * Vector2(0.25, 0.125); o2 += 1
+							P.col = Color(0.09, 0.09, 0.10); P.box(x, 0, d / 2 + 0.05, sw_, 0.35, 0.14, 0, 17); for e in [-0.5, 0.0, 0.5]: P.box(x + e * sw_, 0.35, d / 2 + 0.07, 0.07, 2.35, 0.08, 0, 13)
+							G.box(x, 2.66, d / 2 + 0.12, sw_, 0.06, 0.06, 5.0, 1)
+						else: P.col = Color(0.42, 0.46, 0.48) * rg.randf_range(0.6, 1.1); P.box(x, 0, d / 2 + 0.03, sw_, 2.65, 0.06, 0, 1); P.col *= 0.8; for e in 6: P.box(x, 0.3 + e * 0.4, d / 2 + 0.07, sw_, 0.05, 0.04, 0, 1)
+					var u0 := Vector2((si % 2) * 0.5, (si / 2) / 16.0); var sgw := minf(w * 0.86, 6.0); var o := S.v.size(); S.box(0, 2.95, d / 2 + 0.12, sgw, sgw / 4.0 if sgw / 4.0 < 1.5 else 1.5, 0.16, 0, 1)
 					for q in [Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)]: S.u[o] = u0 + q * Vector2(0.5, 0.0625); o += 1
-					P.col = Color.from_hsv(rg.randf(), 0.5, 0.45); var ax := w * 0.5 - 0.1
+					P.col = bc; var ax := w * 0.5 - 0.1
 					if r > 0.35: P.quad(Vector3(-ax, 2.62, d / 2 + 1.7), Vector3(-ax, 2.9, d / 2 + 0.1), Vector3(ax, 2.9, d / 2 + 0.1), Vector3(ax, 2.62, d / 2 + 1.7), w, 0, 1.6); P.quad(Vector3(ax, 2.6, d / 2 + 1.7), Vector3(ax, 2.88, d / 2 + 0.1), Vector3(-ax, 2.88, d / 2 + 0.1), Vector3(-ax, 2.6, d / 2 + 1.7), w, 0, 1.6)
 					P.col = Color(0.03, 0.03, 0.035); P.box(w * 0.22, h + 0.85, -d * 0.2, 1.3, 1.5, 1.3); P.col = Color(0.82, 0.82, 0.80); P.box(-w * 0.28, h * 0.72, d / 2 + 0.25, 0.9, 0.6, 0.45)
 					if r > 0.72: R.hip(h + 0.1, w, d, 2.1, 0.5)
+					elif h > 8.0 and rg.randf() < 0.13: P.col = Color(0.16, 0.17, 0.18); for sx_ in [-0.36, 0.36]: P.box(sx_ * w * 0.8, h + 0.85, d / 2 - 0.9, 0.14, 1.2, 0.14); _screen(P, A, Vector3(0, h + 1.5 + w * 0.2, d / 2 - 0.7), 0.0, w * 0.8, false, rg)
+					elif h > 9.5 and rg.randf() < 0.3: _screen(P, T, Vector3((w * 0.5 - 0.9) * (1 if r > 0.4 else -1), 6.2, d / 2 + 0.75), 0.0, 1.5, true, rg)
 				3:
 					F.box(0, 0, 0, w, h - 0.6, d, 0.0, 15); R.hip(h - 0.6, w, d, minf(w, d) * 0.3, 0.9); P.col = t * 0.96; P.box(0, h - 0.8, 0, w + 1.6, 0.2, d + 1.6)
 					P.col = Color(0.94, 0.93, 0.90); P.box(-w * 0.2, 2.7, d / 2 + 1.6, w * 0.45, 0.25, 3.2)
@@ -311,15 +325,20 @@ func _build(k: String) -> Dictionary:
 					P.col = Color(0.30, 0.18, 0.10); P.box(-w * 0.2, 0, d / 2 + 0.05, 1.3, 2.3, 0.1, 0, 1); P.col = t * 0.82
 					for s in [-0.34, 0.30]: P.box(w * s, 0, d / 2 + 5.0, w * 0.36, 1.7, 0.22)
 				_:
-					F.box(0, 0, 0, w, h, d, 0.0, 15); P.col = Color(0.95, 0.94, 0.90); P.box(0, h, 0, w + 0.9, 0.5, d + 0.9); P.box(0, 4.5, 0, w + 0.4, 0.3, d + 0.4, 0, 15); R.hip(h + 0.5, w, d, minf(w, d) * 0.24, 0.2); var nc := maxi(3, int(w / 3.6))
+					F.box(0, 0, 0, w, h, d, 0.0, 15); P.col = Color(0.95, 0.94, 0.90); P.box(0, h, 0, w + 0.9, 0.5, d + 0.9); P.box(0, 4.5, 0, w + 0.4, 0.3, d + 0.4, 0, 15); R.hip(h + 0.5, w, d, minf(w, d) * 0.24, 0.2); var nc := maxi(3, int(w / 3.6)); var fp := b * Vector3(0, 0, d / 2 + 2.0); if hp.any(func(q): return q.distance_to(Vector2(fp.x, fp.z)) < w / 2 + 4.5): continue
 					for s in nc + 1: P.box((float(s) / nc - 0.5) * (w - 0.6), 0, d / 2 + 2.0, 0.5, 4.5, 0.5, 0, 15)
 					P.box(0, 4.5, d / 2 + 1.2, w, 0.4, 2.4)
-	if F.size():
-		var m := ArrayMesh.new(); _arr([F.v, F.n, F.u, F.c, F.u2], m, _mat("facade"))
+	_street(c, P, A, T, G, C, S, out)
+	if F.size() or P.size():
+		var m := ArrayMesh.new(); if F.size(): _arr([F.v, F.n, F.u, F.c, F.u2], m, _mat("facade"))
 		if P.size(): _arr([P.v, P.n, P.u, P.c], m, _mat("plain"))
 		if R.size(): _arr([R.v, R.n, R.u], m, _mat("roof"))
 		if S.size(): _arr([S.v, S.n, S.u], m, _mat("sign"))
 		if G.size(): _arr([G.v, G.n, G.u], m, _mat("rail"))
+		if A.size(): _arr([A.v, A.n, A.u, null, A.u2], m, Mats.ads(false))
+		if T.size(): _arr([T.v, T.n, T.u, null, T.u2], m, Mats.ads(true))
+		if V.size(): _arr([V.v, V.n, V.u], m, _mat("window"))
+		if C.size(): _arr([C.v, C.n, C.u], m, Mats.get_mat("glass_clear"))
 		out.mesh = m
 	if c.has("mark"):
 		var a := floats(c.mark); var v := PackedVector3Array(); var n := PackedVector3Array(); var cc := PackedColorArray()
@@ -330,6 +349,7 @@ func _build(k: String) -> Dictionary:
 	if c.has("tree"):
 		var a := floats(c.tree); var kd := {0: [], 1: [], 2: []}
 		for i in range(0, a.size(), 5):
+			if meta.shops.any(func(q): return Vector2(q.x - a[i], q.z - a[i + 1]).length() < 33.0): continue
 			kd[int(a[i + 4])].append(Transform3D(Basis(Vector3.UP, a[i + 3]).scaled(Vector3.ONE * a[i + 2]), Vector3(a[i], 0.05, a[i + 1])))
 			var cy := CylinderShape3D.new(); cy.radius = 0.32; cy.height = 4.0; out.body.append([cy, Transform3D(Basis(), Vector3(a[i], 2, a[i + 1]))])
 		var L := [110.0, 160.0, 220.0, 320.0][Config.q()] as float
@@ -346,6 +366,47 @@ func _build(k: String) -> Dictionary:
 			var p := Vector3(a[i], 0, a[i + 1]); var q := Vector3(a[i + 2], 0, a[i + 3]); var l := p.distance_to(q)
 			if l > 0.4 and not on_pier((p + q) / 2): var bx := BoxShape3D.new(); bx.size = Vector3(0.5, 4, l); out.body.append([bx, Transform3D(Basis.looking_at(q - p), (p + q) / 2 + Vector3.UP * 2)])
 	return out
+
+## which family brand owns each of the 32 sign designs
+const BRAND_OF := [0, 1, 2, 3, 4, 5, 0, 3, 1, 6, 4, 7, 0, 5, 2, 3, 8, 0, 1, 4, 3, 6, 5, 2, 0, 9, 1, 3, 7, 4, 0, 5]
+const BRAND_C := ["b8d400", "0a6fd0", "1a1fd8", "141416", "202833", "1c6a16", "0a1f6a", "c00d0a", "4a1a90", "3a34b8"]
+
+## a framed digital board at a point of the current building, w metres wide
+func _screen(P: Surf, A: Surf, at: Vector3, yaw: float, w: float, tall: bool, rg: RandomNumberGenerator, first := 0, count := 0) -> void:
+	var h := w * (1.5 if tall else 0.5); var keep := P.b; var kc := P.col; P.b = keep * Transform3D(Basis(Vector3.UP, yaw), at); P.col = Color(0.035, 0.037, 0.042); P.box(0, -h / 2 - 0.14, -0.2, w + 0.28, h + 0.28, 0.38); var ab := A.b; A.b = P.b; var o := A.v.size(); A.quad(Vector3(-w / 2, -h / 2, 0.01), Vector3(-w / 2, h / 2, 0.01), Vector3(w / 2, h / 2, 0.01), Vector3(w / 2, -h / 2, 0.01), w, 0, h)
+	if count == 0: count = 24 if tall else 32
+	var u2 := Vector2(first, count + rg.randf() * 0.98)
+	for q in [Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)]: A.u[o] = q; A.u2[o] = u2; o += 1
+	A.b = ab; P.b = keep; P.col = kc
+
+## bus halts, street totems and roadside billboards of one block
+func _street(c: Dictionary, P: Surf, A: Surf, T: Surf, G: Surf, C: Surf, S: Surf, out: Dictionary) -> void:
+	var rg := RandomNumberGenerator.new(); var steel := Color(0.14, 0.15, 0.17); var pale := Color(0.86, 0.87, 0.88)
+	if c.has("halt"):
+		var a := floats(c.halt)
+		for i in range(0, a.size(), 4):
+			if meta.shops.any(func(q): return Vector2(q.x - a[i], q.z - a[i + 1]).length() < 40.0): continue
+			var b := Transform3D(Basis(Vector3.UP, a[i + 2]), Vector3(a[i], 0.13, a[i + 1])); rg.seed = int(a[i + 3] * 1e6); for q in [P, A, T, G, C, S]: q.b = b
+			P.col = Color(0.60, 0.60, 0.59); P.box(0, 0, 0, 6.2, 0.06, 1.75); P.col = Color(0.95, 0.72, 0.08); P.box(0, 0.06, 0.80, 6.2, 0.012, 0.12)
+			P.col = steel; for x in [-2.5, 2.5]: P.box(x, 0.06, -0.62, 0.10, 2.5, 0.10); P.box(x, 0.06, 0.42, 0.07, 2.5, 0.07)
+			P.col = pale; P.box(0, 2.56, -0.05, 6.0, 0.14, 1.85); P.col = Color(0.02, 0.30, 0.55); P.box(0, 2.50, 0.88, 6.0, 0.26, 0.05); G.box(0, 2.53, 0.1, 5.4, 0.02, 0.18, 5.0, 1); P.quad(Vector3(-3, 2.56, -0.97), Vector3(-3, 2.56, 0.87), Vector3(3, 2.56, 0.87), Vector3(3, 2.56, -0.97), 6, 0, 2)
+			C.box(-1.55, 0.35, -0.62, 1.7, 2.0, 0.02, 0, 3); P.col = Color(0.50, 0.33, 0.20); P.box(-0.9, 0.50, -0.30, 3.0, 0.07, 0.42); P.box(-0.9, 0.78, -0.52, 3.0, 0.30, 0.05); P.col = steel; for x in [-2.2, 0.4]: P.box(x, 0.06, -0.30, 0.08, 0.45, 0.36)
+			_screen(P, A, Vector3(0.88, 1.55, -0.52), 0.0, 2.9, false, rg); for y in [PI / 2, -PI / 2]: _screen(P, T, Vector3(2.62 + (0.2 if y > 0 else -0.2) * 1.0, 1.28, -0.05), y, 1.25, true, rg)
+			P.col = steel; P.box(-3.4, 0, 0.35, 0.07, 2.9, 0.07); P.col = Color(0.02, 0.30, 0.62); P.box(-3.4, 2.35, 0.35, 0.55, 0.62, 0.05); P.col = Color(0.95, 0.96, 0.97); P.box(-3.4, 2.50, 0.38, 0.36, 0.26, 0.03); P.col = Color(0.02, 0.30, 0.62); P.box(-3.4, 2.62, 0.40, 0.30, 0.09, 0.02)
+			var bs := BoxShape3D.new(); bs.size = Vector3(5.4, 2.6, 0.3); out.body.append([bs, b.translated_local(Vector3(0, 1.3, -0.6))]); var b2 := BoxShape3D.new(); b2.size = Vector3(0.6, 2.4, 1.3); out.body.append([b2, b.translated_local(Vector3(2.62, 1.2, -0.05))])
+	if c.has("totem"):
+		var a := floats(c.totem)
+		for i in range(0, a.size(), 4):
+			var b := Transform3D(Basis(Vector3.UP, a[i + 2]), Vector3(a[i], 0.13, a[i + 1])); rg.seed = int(a[i + 3] * 1e6); for q in [P, T, G]: q.b = b
+			P.col = steel; P.box(0, 0, 0, 1.0, 0.12, 0.5); P.box(0, 0.1, 0, 0.7, 0.5, 0.2); for y in [0.0, PI]: _screen(P, T, Vector3(0, 1.62, 0.2 if y == 0.0 else -0.2), y, 1.25, true, rg)
+			var bs := BoxShape3D.new(); bs.size = Vector3(1.4, 2.6, 0.5); out.body.append([bs, b.translated_local(Vector3(0, 1.3, 0))])
+	if c.has("board"):
+		var a := floats(c.board)
+		for i in range(0, a.size(), 4):
+			var b := Transform3D(Basis(Vector3.UP, a[i + 2]), Vector3(a[i], 0.0, a[i + 1])); rg.seed = int(a[i + 3] * 1e6); for q in [P, A, G]: q.b = b
+			P.col = steel; P.box(0, 0, 0, 0.9, 6.4, 0.9); P.box(0, 0, 0, 2.0, 0.6, 2.0); P.box(0, 6.1, 0, 9.0, 0.35, 1.6); G.box(0, 6.0, 0.3, 9.0, 0.06, 0.1, 5.0, 1)
+			for y in [0.0, PI]: _screen(P, A, Vector3(0, 8.95, 0.42 if y == 0.0 else -0.42), y, 10.4, false, rg)
+			var bs := BoxShape3D.new(); bs.size = Vector3(1.2, 7, 1.2); out.body.append([bs, b.translated_local(Vector3(0, 3.5, 0))])
 
 func on_pier(p: Vector3) -> bool:
 	for l in meta.landmarks:
@@ -369,15 +430,19 @@ func _mat(n: String) -> Material:
 			"roof": m = Mats.get_mat("roof_tile")
 			"sign": m = StandardMaterial3D.new(); m.albedo_texture = Mats.tex("signs"); m.roughness = 0.5; m.emission_enabled = true; m.emission_texture = Mats.tex("signs"); m.emission_energy_multiplier = 0.0; sign_m = m
 			"rail": m = Mats.std(Color(0.42, 0.55, 0.58), 0.1, 0.4); m.emission_enabled = true; m.emission = Color(1.0, 0.8, 0.5); m.emission_energy_multiplier = 0.0; rail_m = m
+			"window": m = StandardMaterial3D.new(); m.albedo_texture = load("res://assets/brands/windows.jpg"); m.albedo_color = Color(0.75, 0.75, 0.75); m.roughness = 0.08; m.metallic_specular = 0.7; m.emission_enabled = true; m.emission_texture = m.albedo_texture; m.emission_energy_multiplier = 0.30; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; win_m = m
 			"mark": m = StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.7
 		_mc[n] = m
 	var r: Material = _mc[n]; _mx.unlock(); return r
 var sign_m: StandardMaterial3D
 var rail_m: StandardMaterial3D
+var win_m: StandardMaterial3D
 
 func set_night(n: float, hue: float) -> void:
 	lamp_glow().emission_energy_multiplier = 0.1 + n * 9.0
 	if sign_m: sign_m.emission_energy_multiplier = n * 1.5
+	if win_m: win_m.emission_energy_multiplier = 0.30 + n * 0.75
+	for l in get_tree().get_nodes_in_group("night_light"): l.visible = n > 0.05; l.light_energy = 0.9 * n
 	if rail_m: rail_m.emission_energy_multiplier = n * 0.10
 	for l in lamp_nodes: l.light_energy = n * 6.5; l.visible = n > 0.02
 	for i in lotus_l.size(): lotus_l[i].light_energy = n * 26.0; lotus_l[i].visible = n > 0.02; lotus_l[i].light_color = Color.from_hsv(fposmod(hue + (0.08 if i % 2 else 0.0), 1.0), 0.72, 1.0)

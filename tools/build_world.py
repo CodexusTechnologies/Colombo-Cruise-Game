@@ -135,10 +135,17 @@ LM = [
  ("galle_face_pier","Galle Face Pier",6.9249,79.8434,252,10,60),
 ]
 SHOPS = [
- ("vehicle_center","Vehicle Center","Union Place",6.9198,79.8583),
- ("property_center","Property Center","Fort",6.9296,79.8453),
- ("clothing_center","Clothing Center","Kollupitiya",6.9094,79.8508),
- ("customization_center","Customization Center","Bambalapitiya",6.8958,79.8553),
+ ("vehicle_center","CT Motors","Union Place",6.9198,79.8583),
+ ("property_center","Codexus Property Center","Fort",6.9296,79.8453),
+ ("clothing_center","VAGRONA","Kollupitiya",6.9094,79.8508),
+ ("customization_center","CT Motors Studio","Bambalapitiya",6.8958,79.8553),
+ ("electronics","CT Electronics","Kollupitiya",6.9035,79.8527),
+ ("ewowe","EWOWE","Galle Face",6.9152,79.8482),
+ ("flaventia","Flaventia","Slave Island",6.9238,79.8500),
+ ("agro","CT Agro","Cinnamon Gardens",6.9072,79.8640),
+ ("publications","CT Publications","Maradana",6.9262,79.8640),
+ ("xivix","XIVIX","Port City",6.9350,79.8372),
+ ("adlab","AdLab","Slave Island",6.9213,79.8565),
 ]
 
 _a, _b = P(6.9418, 79.80), P(6.8858, 79.8826)
@@ -162,6 +169,7 @@ def smooth(pts, closed=False):
             out.append(tuple((2*t3-3*t2+1)*p1 + (t3-2*t2+t)*m1 + (-2*t3+3*t2)*p2 + (t3-t2)*m2))
     return out + [tuple(pts[-1])]
 
+rail_line = lambda: LineString(smooth(L((9172,8473),(9108,8473.5),(9060,8488.5),(9000,8508.5),(8935,8530.5),(8865,8553.5))))
 roads = [dict(name=n, w=w, line=LineString(smooth(p, p[0] == p[-1])), minor=False) for n, w, p in R]
 
 # minor lanes: cut large blocks along their own axis
@@ -171,11 +179,24 @@ for i, n, la, lo, rot, w, d in LM:
     lmpoly.append(affinity.translate(affinity.rotate(box(-w/2-7, -d/2-7, w/2+7, d/2+7), -rot, origin=(0, 0)), *P(la, lo)))
     fr = FRONT.get(i)   # keep the view open in front of grand buildings
     if fr: plazas.append(affinity.translate(affinity.rotate(box(-w/2, d/2, w/2, d/2+fr), -rot, origin=(0, 0)), *P(la, lo)))
-shoppos = []
-for i, n, ar, la, lo in SHOPS:   # move each store beside the closest main road, facing it
-    q = Point(P(la, lo)); rd = min((r for r in roads if r["w"] > 9), key=lambda r: r["line"].distance(q)); p = rd["line"].interpolate(rd["line"].project(q)); v = np.array([q.x-p.x, q.y-p.y]); v /= np.linalg.norm(v)
-    c = np.array([p.x, p.y])+v*(rd["w"]/2+3.4+8+12); shoppos.append((i, n, ar, c[0], c[1], math.degrees(math.atan2(-v[0], -v[1]))))
-shoppoly = [Point(x, z).buffer(26) for *_, x, z, _r in shoppos]
+shoppos, shoppoly = [], []
+mainroad = [r for r in roads if r["w"] > 9]; tar = unary_union([r["line"].buffer(r["w"]/2+3.4) for r in roads]); wet = unary_union([lakes, rail_line().buffer(9)]+lmpoly)
+def store_box(c, v, w=42, back=26, front=9):   # v points from the road to the store
+    t = np.array([-v[1], v[0]]); return Polygon([c+t*w/2-v*front, c-t*w/2-v*front, c-t*w/2+v*back, c+t*w/2+v*back])
+for i, n, ar, la, lo in SHOPS:   # beside the closest main road, facing it, on the first clear plot
+    q = Point(P(la, lo)); done = False; rs = sorted(mainroad, key=lambda r: r["line"].distance(q))[:4]
+    for off in sorted([k*8 for k in range(-45, 46)], key=abs):
+        for rd in rs:
+            ln = rd["line"]; s0 = ln.project(q)+off
+            if s0 < 25 or s0 > ln.length-25: continue
+            p, p2 = ln.interpolate(s0), ln.interpolate(s0+1); u = np.array([p2.x-p.x, p2.y-p.y]); u /= np.linalg.norm(u)
+            for v in (np.array([-u[1], u[0]]), np.array([u[1], -u[0]])):
+                c = np.array([p.x, p.y])+v*(rd["w"]/2+3.4+21); b = store_box(c, v, back=15, front=20)
+                if tar.intersects(b.buffer(-.4)) or wet.intersects(b) or any(g.intersects(b) for g in greens.values()) or any(o.intersects(b) for o in shoppoly+plazas) or not land.buffer(-16).contains(b): continue
+                shoppos.append((i, n, ar, c[0], c[1], math.degrees(math.atan2(-v[0], -v[1])))); shoppoly.append(b); done = True; break
+            if done: break
+        if done: break
+    print("store", i, "moved", off if done else "NOT PLACED", rd["name"])
 nobuild = unary_union([lakes] + [g for g in greens.values()] + lmpoly + plazas + shoppoly)
 def lanes(poly, depth=0):
     if poly.area < 34000 or depth > 9: return []
@@ -305,11 +326,41 @@ print("buildings", n1, len(blds))
 occ = STRtree([affinity.translate(affinity.rotate(box(-b[2]/2-1, -b[3]/2-1, b[2]/2+1, b[3]/2+1), b[4], origin=(0, 0), use_radians=True), b[0], b[1]) for b in blds])
 geo = occ.geometries
 
+# bus halts with digital panels, street totems and roadside billboards
+halts, totems, boards, haltpoly = [], [], [], []
+allw = unary_union([asphalt]); nodepts = STRtree([Point(p) for p in nodes]); dry = prep(land2.buffer(-4)); keep = unary_union(lmpoly+plazas+shoppoly+[lake2.buffer(2), railbed.buffer(3)])
+def spots(step, start):
+    for e in edges:
+        if e["w"] < 9 or e["len"] < 90: continue
+        line = LineString(e["pts"])
+        for sd in (1, -1):
+            s = start if sd > 0 else start+step/2
+            s = s % max(1, line.length)
+            while s < line.length-32:
+                if s > 32:
+                    a, b = line.interpolate(s-1), line.interpolate(s+1); u = np.array([b.x-a.x, b.y-a.y]); u /= np.linalg.norm(u); yield e, np.array(line.interpolate(s).coords[0]), u, np.array([-u[1], u[0]])*sd
+                s += step
+def bay(c, u, n, w, d): return Polygon([c+u*w/2+n*d/2, c-u*w/2+n*d/2, c-u*w/2-n*d/2, c+u*w/2-n*d/2])
+seenh = []
+for e, p, u, n in spots(400, 70):
+    c = p+n*(e["w"]/2+2.15); b = bay(c, u, n, 6.4, 1.7)
+    if not dry.contains(b) or asphalt.intersects(b) or keep.intersects(b) or any(math.dist(c, q) < 170 for q in seenh): continue
+    seenh.append(c); halts.append((c[0], c[1], math.atan2(-n[0], -n[1]), random.random())); haltpoly.append(b.buffer(3.5))
+for e, p, u, n in spots(230, 160):
+    c = p+n*(e["w"]/2+2.6); b = bay(c, u, n, 1.6, .8)
+    if not dry.contains(b) or asphalt.buffer(.6).intersects(b) or any(q.intersects(b) for q in haltpoly) or keep.intersects(b): continue
+    totems.append((c[0], c[1], math.atan2(u[0], u[1])+.35*(1 if n@np.array([-u[1],u[0]]) > 0 else -1), random.random())); haltpoly.append(b.buffer(2))
+seenb = []
+for e, p, u, n in spots(120, 60):
+    c = p+n*(e["w"]/2+3.2+5.2); b = Point(c).buffer(5.6)
+    if any(math.dist(c, q) < 330 for q in seenb) or not dry.contains(b) or asphalt.intersects(b) or keep.intersects(b) or any(geo[i].intersects(b) for i in occ.query(b)): continue
+    seenb.append(c); boards.append((c[0], c[1], math.atan2(u[0], u[1]), random.random())); haltpoly.append(Point(c).buffer(8))
+print("halts", len(halts), "totems", len(totems), "billboards", len(boards))
 # trees (kind 0 rain tree, 1 coconut palm, 2 flowering), lamps, props
 trees, lamps, benches = [], [], []
 def freept(x, y, r=1.0):
     c = Point(x, y).buffer(r); return not any(geo[i].intersects(c) for i in occ.query(c))
-hard = prep(unary_union([asphalt.buffer(.6), lake2.buffer(1), railbed.buffer(1)] + [q.buffer(-6) for q in lmpoly] + plazas + [q.buffer(-9) for q in shoppoly])); lpp = prep(land2.buffer(-2))
+hard = prep(unary_union([asphalt.buffer(.6), lake2.buffer(1), railbed.buffer(1)] + [q.buffer(-6) for q in lmpoly] + plazas + [q.buffer(-1) for q in shoppoly]+[q for q in haltpoly])); lpp = prep(land2.buffer(-2))
 def tree(x, y, k, s): 
     pt = Point(x, y)
     if lpp.contains(pt) and not hard.contains(pt) and freept(x, y, 1.2): trees.append((x, y, s, random.random() * 6.28, k))
@@ -398,7 +449,7 @@ def bucket(arr):
     d = {}
     for t in arr: d.setdefault((int(t[0] // CH), int(t[1] // CH)), []).append(t)
     return d
-bb, bt, bl, bm, bn = map(bucket, (blds, trees, lamps, marks, benches))
+bb, bt, bl, bm, bn, bh, bq, bo = map(bucket, (blds, trees, lamps, marks, benches, halts, totems, boards))
 def walls(geom, cell):  # boundary segments inside cell
     g = geom.boundary.intersection(cell); out = []
     for l in ([g] if g.geom_type == "LineString" else [x for x in getattr(g, "geoms", []) if x.geom_type == "LineString"]):
@@ -416,7 +467,7 @@ for i in range(gx0, gx1 + 1):
             w = walls(g, cell)
             if n == "shore": w = [s for s in w if not any(abs(s[a] - v) < 1 and abs(s[a+2] - v) < 1 for a, v in ((0, land.bounds[2]), (1, land.bounds[1]), (1, land.bounds[3])))]
             if w: c[n] = add(w)
-        for n, d in (("bld", bb), ("tree", bt), ("lamp", bl), ("mark", bm), ("bench", bn)):
+        for n, d in (("bld", bb), ("tree", bt), ("lamp", bl), ("mark", bm), ("bench", bn), ("halt", bh), ("totem", bq), ("board", bo)):
             if (i, j) in d: c[n] = add(d[(i, j)])
         if c: chunks[f"{i},{j}"] = c
 os.makedirs(OUT, exist_ok=True)

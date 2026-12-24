@@ -32,9 +32,21 @@ func apply() -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if data.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 		var vp := get_viewport()
 		if vp:
-			vp.scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q()]
+			vp.scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q()] * ease_k
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q() < 2 and not is_mobile else Viewport.SCALING_3D_MODE_BILINEAR
 			vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q()]
 	changed.emit()
+## keeps the picture smooth: the 3D resolution eases down on a busy scene and back up when there is room
+var ease_k := 1.0
+var _acc := 0.0
+var _n := 0
+func _process(dt: float) -> void:
+	if shot or DisplayServer.get_name() == "headless": return
+	_acc += dt; _n += 1
+	if _acc < 2.5: return
+	var fps := _n / _acc; _acc = 0.0; _n = 0; var lo := 27.0 if is_mobile else 45.0; var k := ease_k
+	if fps < lo: k = maxf(0.62, k - 0.09)
+	elif fps > lo * 1.28: k = minf(1.0, k + 0.05)
+	if not is_equal_approx(k, ease_k): ease_k = k; get_viewport().scaling_3d_scale = [0.67, 0.85, 1.0, 1.0][q()] * ease_k
 ## visibility radius for detailed city chunks in metres
 func view_dist() -> float: return [350.0, 550.0, 800.0, 1100.0][q()]

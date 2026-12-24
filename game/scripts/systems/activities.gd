@@ -20,7 +20,7 @@ func setup(m: Node) -> void:
 	for t in TRIALS: var p := City.ll(t[3][0][0], t[3][0][1]); var l := Roads.lane(p, 9.0); mark("trial", t[0], t[1], l[0], Color("00d5ff"), t[2])
 	for t in PARKS: var l := Roads.lane(City.ll(t[2], t[3]), 9.0, 2.6); mark("park", t[0], t[1], l[0], Color("ffc53d"), t[4])
 	for t in TOURS: var lm := landmark(t[2][0]); var l := Roads.lane(Vector3(lm.x, 0, lm.z), 9.0, 4.0); mark("tour", t[0], t[1], l[0] + Vector3(4, 0, 4), Color("7ee081"), t[4])
-	for s in City.meta.shops: var g: Node3D = main.city.shop_nodes[s.id]; mark("shop", s.id, s.name, g.to_global(Vector3(0, 0, 15.5)), Color("ff7ac6"), 1)
+	for s in City.meta.shops: var g: Node3D = main.city.shop_nodes[s.id]; mark("shop", s.id, s.name, g.to_global(Vector3(0, 0, 15.5)), Color(Stores.brand(s.id)[0]).lerp(Color("22e0ff"), 0.15), 1)
 static func landmark(id: String) -> Dictionary:
 	for l in City.meta.landmarks: if l.id == id: return l
 	return {}
@@ -132,7 +132,7 @@ func tick(dt: float) -> void:
 				if cur.stage == 0:
 					cur.stage = 1; cur.who.visible = false; Sfx.play_at("door", p); cur.bumps = v2.bumps; main.set_dest(cur.drop, cur.to, false); cur.len = main.dest_left; cur.par = cur.len / minf(9.5, float(v2.stat.top) / 3.6 * 0.6) + 25.0; cur.pay = int(280 + cur.len * 0.62); cur.t = 0.0; main.ui.toast("Welcome aboard", "To %s please" % cur.to, "place")
 				else:
-					var st := 3 - int(cur.t > cur.par) - int(v2.bumps > cur.bumps); var tip := int(cur.pay * 0.25) if st == 3 else 0; var pay2: int = cur.pay + tip; Profile.bump("rides"); Profile.daily("ride"); finish(); win("Passenger delivered", pay2, 130, st)
+					var st := 3 - int(cur.t > cur.par) - int(v2.bumps > cur.bumps); var tip := int(cur.pay * 0.25) if st == 3 else 0; var pay2: int = int((cur.pay + tip) * (1.0 + Profile.good_pct("ride") / 100.0)); Profile.bump("rides"); Profile.daily("ride"); finish(); win("Passenger delivered", pay2, 130, st)
 			elif cur.stage == 1: cur.t += dt
 		"tour":
 			var l := landmark(cur.list[cur.i])
@@ -162,6 +162,6 @@ func photo(cam: Camera3D) -> void:
 		var s := (1.0 - off * 1.5) * clampf(fill * 1.7, 0.2, 1.0); if s > bs: bs = s; best = l
 	if best.is_empty(): main.ui.toast("Lovely picture", "Frame a landmark to earn a reward", "info"); return
 	var hour: float = main.sky.hour; var golden := hour > 16.8 and hour < 18.6 or hour > 5.7 and hour < 7.2; var key := "%s_%s" % [best.id, "golden" if golden else ("night" if main.sky.night > 0.6 else "day")]; var again: bool = Profile.d.photos_done.has(key)
-	var pay2 := int((250 + 450 * bs) * (1.4 if golden else 1.0) * (0.15 if again else 1.0)); Profile.d.photos_done[key] = maxf(bs, float(Profile.d.photos_done.get(key, 0.0)))
+	var pay2 := int((250 + 450 * bs) * (1.4 if golden else 1.0) * (0.15 if again else 1.0) * (1.0 + Profile.good_pct("photo") / 100.0)); Profile.d.photos_done[key] = maxf(bs, float(Profile.d.photos_done.get(key, 0.0)))
 	if not again: Profile.bump("photos"); Profile.daily("photo")
 	win(best.name + (" in golden light" if golden else ""), pay2, 15 if again else 90, 1 + int(bs > 0.45) + int(bs > 0.7))

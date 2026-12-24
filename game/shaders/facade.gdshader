@@ -16,8 +16,9 @@ void vertex(){
 }
 void fragment(){
 	int s = int(style + 0.5);
-	vec2 bay = s == 0 ? vec2(1.5, 3.6) : s == 1 ? vec2(3.6, 3.1) : s == 2 ? vec2(2.6, 3.3) : s == 3 ? vec2(3.4, 3.0) : vec2(3.0, 4.6);
-	vec4 win = s == 0 ? vec4(0.04, 0.12, 0.96, 0.97) : s == 1 ? vec4(0.14, 0.12, 0.86, 0.84) : s == 2 ? vec4(0.24, 0.30, 0.76, 0.80) : s == 3 ? vec4(0.28, 0.30, 0.72, 0.78) : vec4(0.30, 0.20, 0.70, 0.80);
+	if (s == 1 && fixed_style < 0 && h21(vec2(seed, 5.0)) > 0.45) s = 5;
+	vec2 bay = s == 0 ? vec2(1.5, 3.6) : s == 1 ? vec2(3.6, 3.1) : s == 2 ? vec2(2.6, 3.3) : s == 3 ? vec2(3.4, 3.0) : s == 5 ? vec2(4.2, fixed_style >= 0 ? 3.42 : 3.1) : vec2(3.0, 4.6);
+	vec4 win = s == 0 ? vec4(0.04, 0.12, 0.96, 0.97) : s == 1 ? vec4(0.14, 0.12, 0.86, 0.84) : s == 2 ? vec4(0.24, 0.30, 0.76, 0.80) : s == 3 ? vec4(0.28, 0.30, 0.72, 0.78) : s == 5 ? vec4(0.05, 0.05, 0.95, 0.90) : vec4(0.30, 0.20, 0.70, 0.80);
 	vec2 uv = UV / bay; vec2 id = floor(uv); vec2 f = fract(uv);
 	vec2 fw = max(fwidth(uv), vec2(1e-4));
 	vec2 a = smoothstep(win.xy - fw, win.xy + fw, f) * (1.0 - smoothstep(win.zw - fw, win.zw + fw, f));
@@ -46,9 +47,15 @@ void fragment(){
 	vec3 warm = mix(vec3(1.0, 0.72, 0.40), vec3(0.82, 0.92, 1.0), s == 0 ? step(0.35, r) : step(0.86, r));
 	vec3 glass = s == 0 ? mix(vec3(0.05, 0.11, 0.15), vec3(0.10, 0.14, 0.15), step(0.5, h21(vec2(seed, 1.0)))) : vec3(0.05, 0.065, 0.075);
 	vec3 frame = vec3(0.12);
-	float fr = s == 0 ? 0.0 : (1.0 - far) * step(0.0, 0.03 - min(abs(f.x - 0.5), 1.0) * 1.0) * w;
+	// each pane sits a hair out of true, so reflections break up like real glass
+	vec2 tilt = (vec2(h21(id + 3.1), h21(id + 8.7)) - 0.5) * 0.035 + (q - 0.5) * 0.018; NORMAL = normalize(NORMAL + (vec3(tilt, 0.0)) * w * (1.0 - far));
+	float reveal = (1.0 - smoothstep(0.0, 0.10, 1.0 - q.y)) * 0.55 + (1.0 - smoothstep(0.0, 0.05, q.x)) * 0.35; 
+	float mull = s == 5 ? smoothstep(0.012 + fw.x, 0.012, abs(fract(q.x * 3.0) - 0.5) * 0.333) : s == 0 ? smoothstep(0.035 + fw.y, 0.035, abs(f.y - 0.30)) * 0.8 : 0.0;
+	float fr = (s == 0 || s == 5) ? mull * (1.0 - far) * w : (1.0 - far) * step(0.0, 0.03 - min(abs(f.x - 0.5), 1.0) * 1.0) * w;
 	ALBEDO = mix(wall, mix(glass, room * 0.28, s == 0 ? 0.12 : 0.35), w); ALBEDO = mix(ALBEDO, frame, fr);
-	ROUGHNESS = mix(0.88, s == 0 ? 0.3 : 0.16, w * (1.0 - fr)); METALLIC = mix(0.0, s == 0 ? 0.75 : 0.35, w * (1.0 - fr)); SPECULAR = 0.5;
+	ALBEDO *= 1.0 - reveal * w * (1.0 - far) * (s == 0 ? 0.35 : 0.8);
+	ROUGHNESS = mix(0.86, mix(s == 0 ? 0.10 : 0.12, 0.42, far), w * (1.0 - fr)); METALLIC = mix(0.0, s == 0 ? 0.88 : s == 5 ? 0.6 : 0.4, w * (1.0 - fr)); SPECULAR = 0.5;
+	if (s == 5) ALBEDO = mix(ALBEDO, vec3(0.20, 0.28, 0.32), w * (1.0 - fr) * 0.45);
 	if (s == 0) { ALBEDO = mix(ALBEDO, vec3(0.32, 0.42, 0.48), w * 0.45); }
 	EMISSION = room * warm * lit * w * night * (0.55 + 0.9 * r) * 1.5;
 	EMISSION += col * night * 0.05 * (1.0 - smoothstep(0.0, 9.0, UV.y)) * vec3(1.0, 0.75, 0.45);

@@ -7,9 +7,13 @@ const DIR := "res://assets/models/characters/"
 const SKINS := [Color(1.12, 0.94, 0.82), Color(1.05, 0.84, 0.69), Color(0.96, 0.73, 0.57), Color(0.84, 0.61, 0.45), Color(0.70, 0.48, 0.34), Color(0.53, 0.35, 0.25)]
 const HAIRS := [Color(0.022, 0.018, 0.017), Color(0.06, 0.035, 0.022), Color(0.16, 0.08, 0.04), Color(0.30, 0.30, 0.31), Color(0.42, 0.24, 0.09)]
 ## what each garment covers
-const COVER := {"tshirt": ["torso"], "shirt": ["torso", "upperarm"], "polo": ["torso"], "hoodie": ["torso", "upperarm"], "trousers": ["torso", "thigh", "shin"], "jeans": ["torso", "thigh", "shin"], "shorts": ["torso"], "sarong": ["torso", "thigh"], "sneaker": ["foot"], "formal": ["foot"]}
+const COVER := {"tshirt": ["torso"], "shirt": ["torso", "upperarm"], "polo": ["torso"], "hoodie": ["torso", "upperarm"], "sweat": ["torso", "upperarm"], "tank": [], "trousers": ["torso", "thigh", "shin"], "jeans": ["torso", "thigh", "shin"], "shorts": ["torso"], "sarong": ["torso", "thigh"], "sneaker": ["foot"], "formal": ["foot"]}
 static var _res := {}
 static var _info := {}
+static var MO := {}       ## looped motion capture cycles
+var roll := 0.0
+var _yaw0 := 0.0
+var _lean := 0.0
 
 var look := {"sex": "male", "skin": 3, "hair": 0, "hairstyle": "short", "top": "tshirt", "top_c": "f2f2ef", "top_c2": "1c3f7a", "top_p": 0, "bot": "jeans", "bot_c": "24344f", "bot_c2": "111111", "bot_p": 4, "shoe": "sneaker", "shoe_c": "e8e8e8", "hat": "", "hat_c": "14213d", "glass": "", "bag": "", "bag_c": "22313f"}
 var skel: Skeleton3D
@@ -23,6 +27,7 @@ var speed := 0.0      ## metres per second along the ground
 var turn := 0.0
 var phase := 0.0
 var t := 0.0
+var fit := 1.0        ## a little smaller in low vehicles so that the head clears the roof
 var sit := 0.0        ## 0 standing, 1 seated
 var seat_cfg := {}    ## hands, feet, lean from the vehicle
 var steer := 0.0
@@ -44,6 +49,15 @@ func build() -> void:
 	meshes.clear(); B.clear(); P.clear(); _order.clear()
 	var sex: String = look.sex
 	if not _res.has(sex): _res[sex] = load(DIR + sex + ".glb")
+	if MO.is_empty():
+		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "motion.json"))
+		for k in src:
+			var c: Dictionary = src[k]; var bones := {}
+			for b in c.bones:
+				var l: Array[Quaternion] = []
+				for q in c.bones[b]: l.append(Quaternion(q[0], q[1], q[2], q[3]).normalized())
+				bones[b] = l
+			c.bones = bones; MO[k] = c
 	if _info.is_empty(): _info = JSON.parse_string(FileAccess.get_file_as_string(DIR + "characters.json"))
 	_model = _res[sex].instantiate(); _model.rotation.y = PI; add_child(_model)
 	skel = _model.find_children("*", "Skeleton3D", true, false)[0]
@@ -64,6 +78,7 @@ func cloth(c: String, c2: String, p: int) -> ShaderMaterial:
 func dress() -> void:
 	var hide := []
 	for k in [look.top, look.bot, look.shoe]: hide.append_array(COVER.get(k, []))
+	if look.top == "tank": hide = hide.filter(func(x): return x != "torso")
 	var skin := StandardMaterial3D.new()
 	skin.albedo_texture = load(DIR + "skin_%s.png" % look.sex); skin.albedo_color = SKINS[int(look.skin)]; skin.roughness = 0.52; skin.metallic_specular = 0.42
 	skin.backlight_enabled = true; skin.backlight = Color(0.10, 0.03, 0.02)
@@ -77,9 +92,9 @@ func dress() -> void:
 		elif n == "eyes":
 			mat = e
 		elif n.begins_with("top_"):
-			show = n == "top_" + String(look.top); mat = cloth(look.top_c, look.top_c2, int(look.top_p))
+			show = n == "top_" + String(look.top); mat = cloth(look.top_c, look.top_c2, int(look.top_p)); _wear(mat, look.get("top_w", {})); mat.set_shader_parameter("tank", 1.0 if n == "top_tank" else 0.0)
 		elif n.begins_with("bot_"):
-			show = n == "bot_" + String(look.bot); mat = cloth(look.bot_c, look.bot_c2, int(look.bot_p))
+			show = n == "bot_" + String(look.bot); mat = cloth(look.bot_c, look.bot_c2, int(look.bot_p)); _wear(mat, look.get("bot_w", {}))
 		elif n.begins_with("shoe_"):
 			show = n == "shoe_" + String(look.shoe); mat = Mats.std(Color(look.shoe_c), 0.35 if look.shoe == "formal" else 0.7)
 		elif n.begins_with("hair_"):
@@ -88,6 +103,16 @@ func dress() -> void:
 		meshes[n].visible = show; meshes[n].material_override = mat
 	for a in _att: a.queue_free()
 	_att.clear(); _props()
+
+## artwork, trims and stripes of a branded garment
+func _wear(m: ShaderMaterial, w: Dictionary) -> void:
+	if w.is_empty(): return
+	m.set_shader_parameter("trim_c", Color(w.get("trim", "ffffff")))
+	for k in ["cuffs", "hem", "sleeve", "leg"]: m.set_shader_parameter(k, float(w.get(k, 0.0)))
+	for k in ["f", "b"]:
+		if w.has(k): m.set_shader_parameter("print_" + k, load("res://assets/brands/wear_%s.png" % w[k])); m.set_shader_parameter("has_" + k, 1.0)
+	if w.has("w"): m.set_shader_parameter("print_w", float(w.w))
+	if w.has("y"): m.set_shader_parameter("print_y", float(w.y))
 
 var _att: Array[Node] = []
 func _attach(bone: String) -> BoneAttachment3D:
@@ -126,9 +151,19 @@ func _process(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam and not Config.shot:
 		var d := cam.global_position.distance_squared_to(global_position)
-		if d > 14400.0 and lod_skip % 6 or d > 2500.0 and lod_skip % 2: t += dt; phase += dt * speed / (0.85 + 0.42 * speed); return
+		if d > 14400.0 and lod_skip % 6 or d > 2500.0 and lod_skip % 2: t += dt; phase += dt * speed / stride(speed); return
 	_pose(dt)
 
+var _stand := 0.0
+## how much of standing, walk, brisk walk and run is mixed at this speed
+static func weights(v: float) -> Array:
+	var a := 1.29; var b := 1.65; var c := 3.44
+	if v <= a: return [1.0 - smoothstep(0.0, a, v), smoothstep(0.0, a, v), 0.0, 0.0]
+	if v <= b: var k := (v - a) / (b - a); return [0.0, 1.0 - k, k, 0.0]
+	var k2 := smoothstep(b, c * 0.92, v); return [0.0, 0.0, 1.0 - k2, k2]
+static func stride(v: float) -> float:
+	if MO.is_empty(): return 1.4
+	var W := weights(v); return maxf(0.55, W[0] * 0.75 + W[1] * float(MO.walk.stride) + W[2] * float(MO.brisk.stride) + W[3] * float(MO.run.stride) * maxf(1.0, pow(v / 3.44, 0.6)))
 static func bump(p: float, c: float, w: float) -> float:
 	var d := fposmod(p - c + 0.5, 1.0) - 0.5
 	return exp(-d * d / (2.0 * w * w))
@@ -138,33 +173,37 @@ func ry(a: float) -> Quaternion: return Quaternion(Vector3.UP, deg_to_rad(a))
 func rz(a: float) -> Quaternion: return Quaternion(Vector3.BACK, deg_to_rad(a))
 
 func _pose(dt: float) -> void:
-	t += dt; _v = lerpf(_v, speed, clampf(dt * 9.0, 0.0, 1.0)) if dt > 0.0 else speed
-	var v := absf(_v); var walk := clampf(v / 1.2, 0.0, 1.0); var run := smoothstep(2.2, 4.2, v)
-	phase = fposmod(phase + dt * _v / (0.85 + 0.42 * v), 1.0)
-	var L := {}                     # local joint rotations
-	var breathe := sin(t * 1.55)
-	var sway := sin(phase * TAU)
-	var lean := lerpf(2.0 * walk, 11.0, run)
-	L["hips"] = ry(-sway * lerpf(5.0, 8.0, run) * walk) * rz(sway * 2.6 * walk * (1.0 - run * 0.4)) * rx(lean * 0.35)
-	L["spine"] = rx(lean * 0.35 + breathe * 0.4) * rz(-sway * 1.4 * walk) * ry(sway * 4.0 * walk)
-	L["chest"] = rx(lean * 0.3 - breathe * 0.9 - 1.0) * rz(-sway * 1.3 * walk) * ry(sway * lerpf(6.0, 11.0, run) * walk)
-	L["neck"] = rx(-lean * 0.4 + 1.0) * ry(-sway * 2.5 * walk)
-	L["head"] = rx(-lean * 0.35 + sin(t * 0.7) * 0.9 + sin(t * 9.0) * talk * 2.5) * ry(-sway * 2.5 * walk + head_yaw + sin(t * 0.37) * 5.0 * (1.0 - walk)) * rz(sin(t * 0.53) * 1.2 * (1.0 - walk))
+	_model.scale = Vector3.ONE * lerpf(1.0, fit, sit)
+	t += dt; _v = lerpf(_v, speed, clampf(dt * 11.0, 0.0, 1.0)) if dt > 0.0 else speed
+	var v := absf(_v); var W := weights(v); var walk: float = 1.0 - W[0]; var run: float = W[3]
+	phase = fposmod(phase + dt * _v / stride(v), 1.0)
+	var L := {}; var idl: float = W[0]; var breathe := sin(t * 1.5); var shift := sin(t * 0.31) * 0.7 + sin(t * 0.13 + 1.0) * 0.5
+	# lean into turns like a real runner
+	if dt > 0.0:
+		var yr := wrapf(global_rotation.y - _yaw0, -PI, PI) / dt; _yaw0 = global_rotation.y; _lean = lerpf(_lean, clampf(yr * v * 1.5, -9.0, 9.0), clampf(dt * 5.0, 0.0, 1.0))
+	# relaxed standing pose with weight moving from foot to foot
+	L["hips"] = rz(shift * 1.6) * ry(shift * 2.0); L["spine"] = rz(-shift * 1.4) * rx(1.0 + breathe * 0.35); L["chest"] = rx(-1.5 - breathe * 0.9) * rz(-shift * 0.8); L["neck"] = rx(2.0); L["head"] = rx(-1.0 + sin(t * 0.7) * 1.0) * ry(sin(t * 0.37) * 6.0) * rz(shift * 0.8)
 	for s in ["L", "R"]:
-		var sg := 1.0 if s == "L" else -1.0; var ph := fposmod(phase + (0.0 if s == "L" else 0.5), 1.0)
-		# hip, knee and ankle angles through one stride, heel strike at zero
-		var hipw := 11.0 + 20.0 * cos((ph + 0.04) * TAU) + 3.0 * cos(ph * TAU * 2.0 + 1.0); var kneew := 5.0 + 14.0 * bump(ph, 0.14, 0.06) + 56.0 * bump(ph, 0.72, 0.085); var ankw := -5.0 * bump(ph, 0.07, 0.04) + 11.0 * bump(ph, 0.44, 0.08) - 19.0 * bump(ph, 0.62, 0.05)
-		var hipr := 20.0 + 36.0 * cos((ph + 0.10) * TAU); var kneer := 18.0 + 24.0 * bump(ph, 0.14, 0.08) + 84.0 * bump(ph, 0.62, 0.12); var ankr := 16.0 * bump(ph, 0.18, 0.09) - 24.0 * bump(ph, 0.38, 0.07)
-		var hip := lerpf(hipw, hipr, run) * walk; var knee := lerpf(kneew, kneer, run) * walk; var ank := lerpf(ankw, ankr, run) * walk
-		var idl := 1.0 - walk
-		L["thigh." + s] = rx(-hip - 1.5 * idl) * rz(sg * (1.8 * idl - 1.0 * walk)) * ry(sg * 5.0 * idl)
-		L["shin." + s] = rx(knee + 3.0 * idl); L["foot." + s] = rx(-ank - 1.5 * idl - (knee - hip) * 0.0); L["toes." + s] = rx(-24.0 * bump(ph, 0.56, 0.055) * walk)
-		var arm := -cos((ph + 0.02) * TAU) * lerpf(21.0, 38.0, run) * walk
-		var abd := lerpf(8.0, 12.0, run) + breathe * 0.5
-		L["shoulder." + s] = rz(sg * -1.0) * rx(-arm * 0.1)
-		L["upperarm." + s] = rx(-arm + 3.0) * rz(sg * abd) * ry(sg * -18.0)
-		L["forearm." + s] = rx(-lerpf(11.0 + 5.0 * idl + maxf(0.0, arm) * 0.6, 84.0 + arm * 0.4, run)) * rz(sg * -5.0); L["hand." + s] = rx(-3.0)
-		L["fingers." + s] = rz(-sg * lerpf(16.0, 50.0, run)); L["tips." + s] = rz(-sg * lerpf(24.0, 58.0, run)); L["thumb." + s] = rz(-sg * 10.0)
+		var sg := 1.0 if s == "L" else -1.0; var load_ := clampf(sg * shift, 0.0, 1.0)
+		L["thigh." + s] = rx(-1.5 - 5.0 * load_) * rz(sg * 2.2 - shift * 1.6) * ry(sg * 7.0); L["shin." + s] = rx(3.0 + 9.0 * load_); L["foot." + s] = rx(-1.5 - 4.0 * load_)
+		L["shoulder." + s] = rz(sg * (-1.0 + breathe * 0.5)); L["upperarm." + s] = rx(2.0 + breathe * 0.6) * rz(sg * 7.0) * ry(sg * -16.0); L["forearm." + s] = rx(-15.0 + breathe * 0.8) * rz(sg * -4.0)
+	# blend the captured cycles on top, all of them start on the left heel strike
+	if walk > 0.002:
+		var names := ["walk", "brisk", "run"]
+		for b in MO.walk.bones:
+			var q := Quaternion.IDENTITY; var acc := 0.0
+			for i in 3:
+				var w: float = W[i + 1]
+				if w <= 0.001: continue
+				var c: Array = MO[names[i]].bones[b]; var n: int = c.size(); var f := phase * n; var k := int(f) % n; var r: Quaternion = c[k].slerp(c[(k + 1) % n], f - floorf(f))
+				acc += w; q = r if acc == w else q.slerp(r, w / acc)
+			L[b] = L.get(b, Quaternion.IDENTITY).slerp(q, walk)
+		L["hips"] = rz(-_lean) * L["hips"]
+	L["neck"] = L["neck"] * ry(head_yaw * 0.4); L["head"] = L["head"] * ry(head_yaw * 0.6) * rx(sin(t * 9.0) * talk * 2.5)
+	for s in ["L", "R"]:
+		var sg2 := 1.0 if s == "L" else -1.0
+		L["hand." + s] = rx(-3.0); L["fingers." + s] = rz(-sg2 * lerpf(17.0, 46.0, run)); L["tips." + s] = rz(-sg2 * lerpf(25.0, 54.0, run)); L["thumb." + s] = rz(-sg2 * 10.0)
+		L["toes." + s] = rx(-22.0 * bump(fposmod(phase + (0.0 if s == "L" else 0.5), 1.0), 0.55 if run < 0.5 else 0.36, 0.06) * walk)
 	if emote_t > 0.0:
 		emote_t -= dt; var k := clampf(minf(emote_t, 0.35) / 0.35, 0.0, 1.0)
 		match emote:
@@ -191,7 +230,11 @@ func _pose(dt: float) -> void:
 	var low := 9.0; var pos := _fk(hp)
 	for s in ["L", "R"]:
 		var a: Vector3 = pos["foot." + s]; var q2: Quaternion = G["foot." + s]; low = minf(low, minf((a + q2 * Vector3(0, -B["foot." + s].y, -0.05)).y, (a + q2 * Vector3(0, -B["foot." + s].y, 0.125)).y))
-	hp.y -= low - 0.03 * run * absf(sin(phase * TAU * 2.0 + 0.6)); hp.x += sway * 0.018 * walk
+	hp.y -= low
+	if run > 0.01:   # the flight phase of a run comes from the captured hip height
+		var bb: Array = MO.run.bob; var bf := phase * bb.size(); var bi := int(bf) % bb.size(); var lo_: float = bb.min(); hp.y = lerpf(hp.y, maxf(hp.y, _stand + (lerpf(bb[bi], bb[(bi + 1) % bb.size()], bf - floorf(bf)) - lo_) - 0.055), run)
+	else: _stand = lerpf(_stand, hp.y, 0.1) if _stand > 0.0 else hp.y
+	var la: Array = MO.walk.lat; var lf := phase * la.size(); var li := int(lf) % la.size(); hp.x += lerpf(la[li], la[(li + 1) % la.size()], lf - floorf(lf)) * walk * (1.0 - run * 0.6) + shift * 0.012 * idl
 	if sit > 0.001: hp = _sit_pose(hp)
 	for i in _order.size():
 		var n := _order[i]; var par: String = P[n]

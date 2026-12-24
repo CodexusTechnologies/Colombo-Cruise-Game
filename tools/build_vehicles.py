@@ -51,9 +51,19 @@ class Body:
 
 def decal(m, B, mat, poly, axis, sign, off=.004, src=None, n=9, mirror=True):
     """conform a flat polygon to the body surface as concentric rings"""
-    p = np.array(poly, float); c = p.mean(0); rings = [c + (p-c)*k for k in np.linspace(1, 0, n)[:-1]]
-    pts = np.concatenate(rings + [c[None]]); h = B.ray(pts, axis, sign, src); bad = np.isnan(h)
+    p = np.array(poly, float); c = p.mean(0)
+    if mat == "reverse": off = .019
+    if mat in ("tail", "head", "drl", "lamp_glass", "indicator", "reverse"):   # follow curved panels closely, tail lamps sit in a dark housing
+        if mat == "tail": decal(m, B, "grille", c+(p-c)*np.array([1.05, 1.32])+np.sign(p-c)*np.array([.012, .012]), axis, sign, .007, src, n, mirror); off = .015
+        p = np.concatenate([p[i]+(p[(i+1) % len(p)]-p[i])*np.linspace(0, 1, 7)[:-1,None] for i in range(len(p))])
+    rings = [c + (p-c)*k for k in np.linspace(1, 0, n)[:-1]]
+    pts = np.concatenate(rings + [c[None]]); hc_ = B.ray(c[None], axis, sign, src)[0]; lim = .13 if mat in ("tail", "grille", "head", "drl", "lamp_glass") and axis == 2 and not np.isnan(hc_) else 9
+    def ray(q): z = B.ray(q, axis, sign, src); return np.where(np.abs(z-(hc_ if lim < 9 else 0)) > lim, np.nan, z)
+    h = ray(pts); bad = np.isnan(h)
     if bad.all(): return
+    for _ in range(12):   # pull points that miss the body back towards the middle
+        if not bad.any(): break
+        pts[bad] = c+(pts[bad]-c)*.94; h[bad] = ray(pts[bad]); bad = np.isnan(h)
     if bad.any():
         g = np.where(~bad)[0]
         for i in np.where(bad)[0]: h[i] = h[g[np.argmin(((pts[g]-pts[i])**2).sum(1))]]
@@ -74,12 +84,32 @@ def ring(m, B, mat, poly, d_in, d_out, axis, sign, off=.006, src=None, mirror=Tr
     for a in range(k): b = (a+1) % k; F += [(a,b,b+k),(a,b+k,a+k)]
     put(m, mat, V, F, axis, sign, mirror)
 def put(m, mat, V, F, axis, sign, mirror):
+    if mat == "indicator": put(m, "indicator_r", V, F, axis, sign, False); mirror and put(m, "indicator_l", V*[-1,1,1], np.array(F)[:, ::-1], axis, sign, False); return
     F = np.array(F); n = np.cross(V[F[:,1]]-V[F[:,0]], V[F[:,2]]-V[F[:,0]])[:,axis].sum()
     if n*sign < 0: F = F[:, ::-1]
     for f in F: m.tri(mat, *V[f])
     if mirror:
         W = V*[-1,1,1]
         for f in F: m.tri(mat, *W[f[::-1]])
+def label(m, B, mat, cx, cy, w, h, sg, off=.016, src=None, nx=10, ny=3):
+    """textured rectangle wrapped onto the front (sg -1) or rear (sg 1), uv 0 to 1"""
+    X = np.linspace(cx-w/2, cx+w/2, nx+1); Y = np.linspace(cy-h/2, cy+h/2, ny+1); P = np.array([(x, y) for y in Y for x in X]); z = B.ray(P, 2, sg, src); g = z[~np.isnan(z)]
+    if not len(g): return
+    z = np.where(np.isnan(z), g.min() if sg > 0 else g.max(), z)+off*sg; V = np.c_[P, z]; k = nx+1
+    for j in range(ny):
+        for i in range(nx):
+            a, b, c, d = j*k+i, j*k+i+1, (j+1)*k+i+1, (j+1)*k+i; u = lambda q: ((q % k)/nx if sg > 0 else 1-(q % k)/nx, 1-(q//k)/ny)
+            if sg > 0: m.quad(mat, *(tuple(V[q]) for q in (a,b,c,d)), uv=[u(a),u(b),u(c),u(d)])
+            else: m.quad(mat, *(tuple(V[q]) for q in (b,a,d,c)), uv=[u(b),u(a),u(d),u(c)])
+def flat(m, mat, cx, cy, z, w, h, sg, lean=0):
+    a, b = cx-w/2, cx+w/2; y0, y1 = cy-h/2, cy+h/2; z1 = z+lean
+    if sg > 0: m.quad(mat, (a,y0,z),(b,y0,z),(b,y1,z1),(a,y1,z1), uv=[(0,1),(1,1),(1,0),(0,0)])
+    else: m.quad(mat, (b,y0,z),(a,y0,z),(a,y1,z1),(b,y1,z1), uv=[(0,1),(1,1),(1,0),(0,0)])
+def flank(m, mat, x, cy, cz, w, h):
+    """readable from the side it faces"""
+    y0, y1 = cy-h/2, cy+h/2; a, b = cz-w/2, cz+w/2
+    if x > 0: m.quad(mat, (x,y0,b),(x,y0,a),(x,y1,a),(x,y1,b), uv=[(0,1),(1,1),(1,0),(0,0)])
+    else: m.quad(mat, (x,y0,a),(x,y0,b),(x,y1,b),(x,y1,a), uv=[(0,1),(1,1),(1,0),(0,0)])
 def strip(m, B, mat, line, w, axis, sign, off=.003, src=None, mirror=True):
     p = np.array(line, float); q = [p[0]]
     for a, b in zip(p, p[1:]): n = max(1, int(np.linalg.norm(b-a)/.05)); q += [a+(b-a)*t for t in np.linspace(0, 1, n+1)[1:]]
@@ -127,7 +157,7 @@ def swheel(r=.18):
     f = lambda a, b: ((r+.016*cos(b))*sin(a), (r+.016*cos(b))*cos(a), .016*sin(b))
     for a, b in zip(T, T[1:]):
         for c, d in zip(S, S[1:]): m.quad("trim_dark", f(a,c), f(b,c), f(b,d), f(a,d)); m.quad("trim_dark", f(a,d), f(b,d), f(b,c), f(a,c))
-    m.box("trim_dark", 0, -.05, 0, .13, .1, .05, bottom=True); m.box("trim_dark", 0, -.012, 0, r*1.9, .024, .02, bottom=True); m.box("trim_dark", 0, -r*.95, 0, .024, r*.9, .02, bottom=True); return m
+    m.box("trim_dark", 0, -.05, 0, .13, .1, .05, bottom=True); m.box("trim_dark", 0, -.012, 0, r*1.9, .024, .02, bottom=True); m.box("trim_dark", 0, -r*.95, 0, .024, r*.9, .02, bottom=True); flat(m, "badge", 0, 0, .027, .1, .02, 1); return m
 
 def car(name, c):
     L, W, H = c["L"], c["W"], c["H"]; r, tw = c["r"], c.get("tw", .22); zf, zr = -L/2 + c["fo"], L/2 - c["ro"]; hw = W/2; sill = c["sill"]
@@ -197,7 +227,8 @@ def car(name, c):
     for mat, p in c["rear"]: F(mat, p, 1, .010 + .003*(mat not in ("trim","grille")))
     for mat, p in c.get("frontc", []): F(mat, p + [(-x, y) for x, y in p[::-1]], -1, .005 + .004*(mat not in ("trim","grille")), False)
     for mat, p in c.get("rearc", []): F(mat, p + [(-x, y) for x, y in p[::-1]], 1, .005 + .004*(mat not in ("trim","grille")), False)
-    for sg, y in ((-1, c["plate"][0]), (1, c["plate"][1])): F("plate_f" if sg < 0 else "plate_r", [(.26,y),(.26,y+.12),(-.26,y+.12),(-.26,y)], sg, .014, False, 0)
+    for sg, y in ((-1, c["plate"][0]), (1, c["plate"][1])): F("trim", [(.275,y-.012),(.275,y+.132),(-.275,y+.132),(-.275,y-.012)], sg, .012, False, 0); label(m, B, "plate_f" if sg < 0 else "plate_r", 0, y+.06, .52, .118, sg, .02, bodytris)
+    by = c.get("badge", (c["hl"]+.03, c["plate"][1]+.2)); label(m, B, "badge", 0, by[0], .34, .066, -1, .02, bodytris, 12, 3); label(m, B, "badge", 0, by[1], .40, .077, 1, .02, bodytris, 12, 3)
     # panel gaps
     d = c["doors"]
     for a in d: strip(m, B, "trim", [(sill+.1, a*L/2), (float(top(a*L/2))-.03, a*L/2+.02)], .009, 0, 1, .003, bodytris)
@@ -336,8 +367,8 @@ def bike(name, kind):
             for j in range(8): q = [G[i][j],G[i][j+1],G[i+1][j+1],G[i+1][j]]; m.quad("paint", *q); m.quad("trim_dark", *q[::-1])
         m.box("trim_dark", 0, .24, -.06, .34, .06, .42, bottom=True); m.box("paint", 0, .2, -.02, .3, .05, .5, bottom=True)
         loft(m, "paint", [(.1,0,.46,.12,.2),(.18,0,.5,.15,.23),(.5,0,.56,.17,.17),(.8,0,.64,.14,.1),(.92,0,.68,.07,.05)], 22, 3); loft(m, "seat", [(.08,0,.75,.09,.03),(.16,0,.76,.15,.05),(.45,0,.77,.16,.05),(.8,0,.79,.12,.04),(.88,0,.79,.05,.02)], 18, 3); tube(m, "metal", [(-.1,.34,.35),(-.1,r,zr)], .05); tube(m, "chrome", [(-.13,.76,.74),(-.13,.84,.98),(.13,.84,.98),(.13,.76,.74)], .012)
-    zt = .97 if not sc else .93; yt = .82 if not sc else .67; m.box("tail", 0, yt, zt, .13, .05, .04, bottom=True); m.box("plate_r", 0, yt-.2, zt+.03, .2, .13, .01, bottom=True); m.box("trim_dark", 0, yt-.22, zt-.02, .06, .24, .04, bottom=True)
-    for sx in (1,-1): m.dome("indicator", sx*.14, yt-.05, zt-.05, .03, .04, 10, 4)
+    tz_ = -.1 if not sport else -.25; zt = .97 if not sc else .93; yt = .82 if not sc else .67; m.box("tail", 0, yt, zt, .13, .05, .04, bottom=True); m.box("trim_dark", 0, yt-.2, zt+.025, .22, .14, .01, bottom=True); flat(m, "plate_r", 0, yt-.13, zt+.034, .2, .1, 1); [flank(m, "badge", sx*((.163 if not sport else .262) if not sc else .176), .865 if not sc else .56, tz_ if not sc else .45, .17, .034) for sx in (1,-1)]; m.box("trim_dark", 0, yt-.22, zt-.02, .06, .24, .04, bottom=True)
+    for sx in (1,-1): m.dome("indicator_r" if sx > 0 else "indicator_l", sx*.14, yt-.05, zt-.05, .03, .04, 10, 4)
     A = wheel(r, .12 if not sport else .15, 0 if sport else (4 if sc else 1), True).arrays()
     A2 = {k: (v[0]+(ax-head).astype(np.float32)*0, *v[1:]) for k, v in A.items()}
     t = write_glb(f"{OUT}/{name}.glb", [("body", m, (0,0,0)), ("fork", fk, head), ("wheel_f", A2, ax), ("wheel_r", A, (0, r, zr))]); sy = .84 if not sc else .81
@@ -367,8 +398,8 @@ def tuk(name, ev):
     loft(m, "seat" if not ev else "seat_white", [(.4,0,.68,.54,.07),(.5,0,.69,.57,.09),(.9,0,.69,.57,.09),(.95,0,.69,.54,.07)], 24, 5); m.box("seat" if not ev else "seat_white", 0, .74, 1.02, 1.12, .5, .14)
     for x in ((0,) if not ev else (-.2,.2)):
         with m.push(x, .72 if not ev else .74, -1.27 if not ev else -1.245, 0, -90): m.lathe("chrome", [(.105,-.06),(.115,.02),(.1,.035)], 24); m.cyl("lamp_glass", 0, 0, 0, .1, .03, 24); m.dome("head", 0, .025, 0, .08, .03, 18, 4)
-    for sx in (1,-1): m.dome("indicator", sx*.33, .84, -1.14, .04, .05, 12, 5); m.box("tail", sx*.52, .62, 1.235, .13, .16, .02); m.box("indicator", sx*.52, .54, 1.235, .13, .06, .02)
-    m.box("plate_r", 0, .42, 1.235, .42, .12, .01); m.box("light_sign", 0, 1.735, -.42, .4, .13, .1); 
+    for sx in (1,-1): m.dome("indicator_r" if sx > 0 else "indicator_l", sx*.33, .84, -1.14, .04, .05, 12, 5); m.box("tail", sx*.52, .62, 1.235, .13, .16, .02); m.box("indicator_r" if sx > 0 else "indicator_l", sx*.52, .54, 1.235, .13, .06, .02)
+    flat(m, "plate_r", 0, .48, 1.242, .42, .12, 1); flat(m, "badge", 0, .74, 1.242, .42, .08, 1); label(m, B, "badge", 0, .93 if not ev else .9, .26, .05, -1, .016); [flank(m, "badge", sx*.668, .62, .72, .34, .066) for sx in (1,-1)]; m.box("light_sign", 0, 1.735, -.42, .4, .13, .1); 
     head = (0, .98, -.82); fk = Mesh(); tube(fk, "metal", [(0,0,0),(0,-.3,-.08),(0,-.52,-.12)], .025); tube(fk, "metal", [(-.3,.0,.2),(-.18,.05,.06),(0,.05,.02),(.18,.05,.06),(.3,.0,.2)], .015); [tube(fk, "trim_dark", [(sx*.3,0,.2),(sx*.24,.025,.13)], .022) for sx in (1,-1)]; fk.box("trim_dark", 0, .02, -.02, .22, .12, .08, bottom=True); fk.box("screen", 0, .06, .025, .15, .06, .004)
     tube(m, "trim_dark", [(0,.42,-.98),(0,.36,-1.0)], .03)
     T = np.linspace(-.6, 2.4, 14); P = [(0, r+.04+(r+.02)*cos(t-.9)*1, -1.0-(r+.03)*sin(t-.9)) for t in T]
@@ -416,9 +447,9 @@ def bus(name, coach):
     for sx in (1,-1):
         for x, mt in ((.93,"head"),(.68,"head")):
             with m.push(sx*x, .8, -L/2-.02, 0, -90): m.lathe("chrome", [(.12,0),(.13,.03),(.1,.035)], 20); m.cyl("lamp_glass", 0, 0, 0, .11, .02, 20); m.dome("head", 0, .02, 0, .09, .03, 16, 4)
-        m.box("indicator", sx*1.0, .56, -L/2-.02, .18, .07, .03); m.box("tail", sx*1.02, .75, L/2+.0, .16, .34, .03); m.box("indicator", sx*1.02, 1.12, L/2, .16, .12, .03)
+        m.box("indicator_r" if sx > 0 else "indicator_l", sx*1.0, .56, -L/2-.02, .18, .07, .03); m.box("tail", sx*1.02, .75, L/2+.0, .16, .34, .03); m.box("indicator_r" if sx > 0 else "indicator_l", sx*1.02, 1.12, L/2, .16, .12, .03)
         tube(m, "trim_dark", [(sx*(hw-.1),H-.7,-L/2+.02),(sx*(hw+.12),H-.75,-L/2-.22)], .02); m.box("trim_dark", sx*(hw+.12), H-1.25, -L/2-.22, .22, .5, .08, bottom=True); m.box("chrome", sx*(hw+.12), H-1.22, -L/2-.175, .18, .44, .005)
-    m.box("trim", 0, .36, -L/2-.07, 2.3, .22, .1, bottom=True); m.box("trim", 0, .36, L/2+.05, 2.3, .22, .1, bottom=True); m.box("grille", 0, .62, -L/2-.012, .8, .3, .02); m.box("plate_f", 0, .41, -L/2-.13, .52, .12, .01); m.box("plate_r", 0, .7, L/2+.02, .52, .12, .01)
+    m.box("trim", 0, .36, -L/2-.07, 2.3, .22, .1, bottom=True); m.box("trim", 0, .36, L/2+.05, 2.3, .22, .1, bottom=True); m.box("grille", 0, .62, -L/2-.012, .8, .3, .02); flat(m, "plate_f", 0, .47, -L/2-.125, .52, .12, -1); flat(m, "plate_r", 0, .72, L/2+.03, .52, .12, 1); label(m, B, "badge", 0, 1.17, .82, .16, -1, .03, full); label(m, B, "badge", 0, 1.3, 1.0, .19, 1, .03, full)
     m.box("under", 0, .3, 0, W*.8, .3, L*.95, bottom=True); m.box("lining", 0, fy-.06, .4, W*.95, .06, L*.92); 
     for wz in (zf,zr):
         T = np.linspace(-.3,pi+.3,16)

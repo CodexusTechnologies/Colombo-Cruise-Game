@@ -1,0 +1,11 @@
+extends Node3D
+## Renders each vehicle on a clear background for adverts and menus.
+func _ready() -> void:
+	var vp := get_viewport(); vp.transparent_bg = true; vp.msaa_3d = Viewport.MSAA_4X; var we := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_CLEAR_COLOR; RenderingServer.set_default_clear_color(Color(0, 0, 0, 0)); var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); pm.sky_top_color = Color(0.9, 0.95, 1.0); pm.sky_horizon_color = Color(0.35, 0.4, 0.5); pm.ground_horizon_color = Color(0.12, 0.13, 0.16); pm.ground_bottom_color = Color(0.02, 0.02, 0.03); sk.sky_material = pm; e.sky = sk; e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; e.ambient_light_energy = 0.8; e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = 1.25; we.environment = e; add_child(we)
+	var k := DirectionalLight3D.new(); k.rotation_degrees = Vector3(-40, 200, 0); k.light_energy = 1.7; k.shadow_enabled = true; k.directional_shadow_max_distance = 30.0; add_child(k); var cam := Camera3D.new(); cam.fov = 26; add_child(cam); cam.current = true
+	var cols := {"mynah": "c8102e", "vidhu": "00b8d4", "punchi_tuk": "2f6fd0", "nil_tuk": "0e5e4a", "kingfisher": "0a2a6b", "samanala": "f4f4f0", "monsoon": "c8102e", "kaputa": "9aa3ab", "horton": "00b8d4", "yala": "0e5e4a", "nelum_e": "f4f4f0", "royale": "0b0c0f", "tharu": "4b3bd1", "comet": "c8102e", "cityline": "c8102e", "lakdiva": "f4f4f0"}; var only := OS.get_cmdline_user_args().slice(1)
+	for id in Catalog.VEHICLES:
+		if not only.is_empty() and not only.has(id): continue
+		var v := Vehicle.new().setup(id, {"paint": cols[id]}); v.remote = true; v.plate_no = 3; add_child(v); var s: Array = v.info.size; var d: float = float(s[2]) * (3.0 if v.info.kind != "bike" else 3.3) + 1.0; var a := deg_to_rad(214 if not only.has("rear") else 35); cam.look_at_from_position(Vector3(sin(a) * d, s[1] * 0.5 + d * 0.16, cos(a) * d), Vector3(0, s[1] * 0.44, 0)); for i in 4: await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("/tmp/studio_%s.png" % id if not only.has("rear") else "/tmp/rear_%s.png" % id); v.queue_free(); await get_tree().process_frame
+	get_tree().quit()

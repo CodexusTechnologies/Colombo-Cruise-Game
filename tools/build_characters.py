@@ -62,14 +62,17 @@ def build(sex):
     J = lambda n: v[RIG["joints"][n]].mean(0)
     B = {n: J(f"{s}____head") for n, _, s in BONES}; ground = v[np.unique(body)][:,1].min()
     N = normals(v, body); TN = normals(v, TI)
-    eye = v[np.unique(F["joint-l-eye"])].mean(0); mouth = v[np.unique(F["joint-mouth"])].mean(0); hd = v[np.unique(F["joint-head"])].mean(0); print(sex, "height", v[np.unique(body)][:,1].max()-ground, "eye", eye, "mouth", mouth, "head", hd)
+    eye = v[np.unique(F["joint-l-eye"])].mean(0); mouth = np.array([0, 7.455, 1.56] if sex == "male" else [0, 6.19, 1.42]); hd = v[np.unique(F["joint-head"])].mean(0); print(sex, "height", v[np.unique(body)][:,1].max()-ground, "eye", eye, "mouth", mouth, "head", hd)
     top = v[np.unique(body)][:,1].max(); hc = np.array([0, eye[1]+.25, eye[2]-.85])
     meshes = []   # name, verts, norm, uv, uv2, faces(tri), weights
     def quads(f): t = np.concatenate([f[:, [0,1,2]], f[:, [0,2,3]]]); return t[(t[:,1] != t[:,2]) & (t[:,0] != t[:,2])]
-    def emit(name, p, n, f, w, uv=None, uv2=None, ftex=None, tex=None):
+    cols = {}
+    def emit(name, p, n, f, w, uv=None, uv2=None, ftex=None, tex=None, col=None):
         if ftex is not None:   # split by uv
             key = f.ravel()*100000 + ftex.ravel(); u, inv = np.unique(key, return_inverse=True); vi, ti = u//100000, u % 100000; f = inv.reshape(-1, 4); p, n, w = p[vi], n[vi], w[vi]; uv = tex[ti]*[1,-1]+[0,1]; uv2 = uv2[vi] if uv2 is not None else None
-        else: vi = np.unique(f); rm = np.full(len(p), -1); rm[vi] = np.arange(len(vi)); f = rm[f]; p, n, w = p[vi], n[vi], w[vi]; uv = uv[vi]; uv2 = uv2[vi] if uv2 is not None else None
+        else: vi = np.unique(f); rm = np.full(len(p), -1); rm[vi] = np.arange(len(vi)); f = rm[f]; p, n, w = p[vi], n[vi], w[vi]; uv = uv[vi]
+        if col is not None: cols[name] = col[vi]
+        uv2 = uv2[vi] if uv2 is not None else None
         meshes.append((name, (p-[0,ground,0])*.1, n, uv, uv2, quads(f) if f.shape[1] == 4 else f, w))
     # body split by region so clothes can hide what they cover
     dom = lambda f: W[f].mean(1); Wb = dom(body); fc = v[body].mean(1); reg = np.full(len(body), "torso", object); k = Wb.argmax(1); nm = [b[0] for b in BONES]
@@ -100,7 +103,7 @@ def build(sex):
     mir = np.stack([ax, P[...,1], P[...,2]], -1); gm = lambda c, s: np.exp(-(((mir-np.array(c))/np.array(s))**2).sum(-1))
     def mul(m, c): col[:] = col*(1-m[...,None])+col*np.array(c)*m[...,None]
     mul(gm([eye[0]+.12, eye[1]-.48, eye[2]+.1], [.32,.26,.6])*.2, (1.12,.86,.82)); mul(gs([0,mouth[1]+.42,mouth[2]+.25],[.2,.16,.4])*.12, (1.08,.88,.84)); mul(gm([eye[0],eye[1]-.02,eye[2]+.2],[.26,.15,.35])*.45, (.62,.55,.56))
-    lip = np.clip(1.35-np.sqrt((ax/.29)**2+((P[...,1]-mouth[1]+.0+.06*(ax/.27)**2)/.105)**2)*1.05, 0, 1)*face*(P[...,2] > mouth[2]-.15); lip = np.clip(lip*2.2, 0, 1); mul(lip*.85, (.86,.56,.55) if sex == "male" else (.92,.46,.48))
+    lip = np.clip(1.35-np.sqrt((ax/.29)**2+((P[...,1]-mouth[1]+.0+.03*(ax/.27)**2)/(.082 if sex == "male" else .078))**2)*1.05, 0, 1)*face*(P[...,2] > mouth[2]-.4); lip = np.clip(lip*2.2, 0, 1); mul(lip*.85, (.86,.56,.55) if sex == "male" else (.92,.46,.48))
     seam = np.exp(-((P[...,1]-mouth[1]+.0+.02*(ax/.27)**2)/.012)**2)*(ax < .26)*face; mul(seam*.7, (.35,.25,.25))
     # brows drawn as fine strokes
     bx = (ax-(eye[0]-.19))/.47; by = eye[1]+(.205 if sex == "male" else .225)+.075*np.sin(np.clip(bx,0,1)*2.2)-.05*np.clip(bx,0,1)**2; th = (.052 if sex == "male" else .034)*(1-.55*np.clip(bx,0,1)); st = np.sin((ax*1.0+(P[...,1]-by)*-.9)*230+g*1.2)*.5+.5
@@ -134,6 +137,7 @@ def build(sex):
     for i, c in enumerate(tc):
         q = np.array([abs(c[0]), c[1], c[2]]); armt[i] = np.dot(q-ua, fa-ua)/np.dot(fa-ua, fa-ua) if tk[i] == "upperarm" else (1+np.dot(q-fa, ha-fa)/np.dot(ha-fa, ha-fa) if tk[i] in ("forearm","hand","fingers") else -1)
     hipy, kneey, anky, necky = B["thigh.L"][1], B["shin.L"][1], B["foot.L"][1], B["neck"][1]
+    waist = B["spine"][1]+.05
     def garment(name, mask, off, smooth, minoff, extra=None, uvs=.45, hem=None):
         f = TI[mask]; p = v.copy(); L_, _ = lap(f, len(v)); vi = np.unique(f); n = normals(v, TI); cnt = np.zeros(len(v)); ed = {}
         for q in f:
@@ -151,7 +155,19 @@ def build(sex):
             for a in range(4):
                 e = (q[a], q[(a+1) % 4])
                 if e[0] != e[1] and ed[tuple(sorted(e))] == 1: hem.append([e[1], e[0], rm[e[0]], rm[e[1]]])
-        emit(name, P2, N2, np.concatenate([f, np.array(hem)]) if hem else f, W2, U2)
+        # marks used by the cloth shader: print position, trims and side stripes
+        u2 = np.stack([p[:,0]+np.where(n2[:,2] < 0, 50, 0), necky-p[:,1]], 1); cl = np.zeros((len(v), 4)); rp = p[rv]; top_ = np.array([name.startswith("top_")]*len(rv)); low = p[rv][:,1] < (hipy+1.2 if name.startswith("top_") else -99); low &= np.abs(p[rv][:,0]) < 2.3
+        for ch, m_ in ((0, ~low), (3, low)):
+            if m_.any(): d_, _ = cKDTree(rp[m_]).query(p[vi]); cl[vi, ch] = np.clip(1-d_/.42, 0, 1)
+        cl[:, 1:3] = 1   # angle from the outer line of the sleeve and leg, 0 on the line and 1 opposite
+        if name.startswith("top_"):
+            for sd_ in (1, -1):
+                m_ = p[:,0]*sd_ > abs(ua[0])*.9; k_ = [sd_,1,1]; best = np.full(len(p), 1e9)
+                for a_, b_ in ((ua, fa), (fa, ha)):
+                    ax_ = (b_-a_)*k_; ln_ = np.linalg.norm(ax_); ax_ /= ln_; o_ = p-a_*k_; t_ = np.clip(o_@ax_, 0, ln_); pr = o_-t_[:,None]*ax_; d_ = np.linalg.norm(pr, axis=1); pr /= np.maximum(d_, 1e-6)[:,None]; up = np.array([0,1.,0])-ax_*ax_[1]; up /= np.linalg.norm(up); bi = np.cross(ax_, up); g_ = m_ & (d_ < best); best[g_] = d_[g_]; cl[g_, 1] = np.abs(np.arctan2(pr[g_]@bi, pr[g_]@up))/np.pi
+        else:
+            for sd_ in (1, -1): m_ = p[:,0]*sd_ > 0; cx_ = np.interp(p[:,1], [B["foot.L"][1], B["shin.L"][1], B["thigh.L"][1]], [abs(B[q][0]) for q in ("foot.L", "shin.L", "thigh.L")]); cz_ = np.interp(p[:,1], [B["foot.L"][1], B["shin.L"][1], B["thigh.L"][1]], [B[q][2] for q in ("foot.L", "shin.L", "thigh.L")]); cl[m_, 2] = (np.abs(np.arctan2(p[:,2]-cz_, p[:,0]*sd_-cx_))/np.pi)[m_]
+        emit(name, P2, N2, np.concatenate([f, np.array(hem)]) if hem else f, W2, U2, uv2=np.concatenate([u2, u2[rv]]), col=np.concatenate([cl, cl[rv]]))
     trunk = np.isin(tk, ["hips","spine","chest","shoulder","neck"]); fem = sex == "female"
     coll = lambda drop: tc[:,1] < necky+.18-drop-(.35 if fem else .22)*np.clip((tc[:,2]-B["neck"][2])/.8, 0, 1)*(np.abs(tc[:,0]) < 1.0)
     loose = lambda lo, hi: (lambda q, vi: lo+.07*(np.abs(q[:,0]) > 2.0)+(hi-lo)*np.clip((B["chest"][1]-q[:,1])/(B["chest"][1]-hipy), 0, 1))
@@ -159,6 +175,8 @@ def build(sex):
     garment("top_tshirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.0)) | ((armt >= -.5) & (armt < .72))), loose(.12,.24), 10, .08, hem=hipy+.0)
     garment("top_shirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy-.1) & coll(-.08)) | ((armt >= -.5) & (armt < 1.86))), loose(.14,.29), 12, .09, hem=hipy-.25)
     garment("top_polo", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(-.1)) | ((armt >= -.5) & (armt < .62))), loose(.13,.24), 8, .08, hem=hipy+.0)
+    garment("top_tank", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.18)) | ((armt >= -.5) & (armt < .4))), loose(.08,.15), 8, .06, hem=hipy+.0)
+    garment("top_sweat", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.25) & coll(-.06)) | ((armt >= -.5) & (armt < 1.93))), loose(.19,.3), 13, .1, hem=hipy+.2)
     garment("top_hoodie", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.15) & coll(-.12)) | ((armt >= -.5) & (armt < 1.93))), loose(.24,.38), 14, .1, hem=hipy+.05)
     ltr = lambda base, wide: (lambda q, vi: base+wide*np.clip((kneey+1.2-q[:,1])/(kneey+1.2-anky), 0, 1))
     waist = B["spine"][1]+.05
@@ -205,9 +223,9 @@ def build(sex):
         emit("hair_long", Pv, normals(Pv, Pf), Pf, Wp, Pu, P2_); q = np.array([[math.sin(a)*(.17+.055*math.cos(b)), math.cos(a)*(.17+.055*math.cos(b)), .055*math.sin(b)] for a in np.linspace(0,6.283,17) for b in np.linspace(0,6.283,9)])+knot+[0,-.02,-.12]
         ff = np.array([[i*9+j, i*9+j+1, (i+1)*9+j+1, (i+1)*9+j] for i in range(16) for j in range(8)]); wq = np.zeros((len(q), len(BONES))); wq[:, BI["head"]] = 1; emit("hair_tie", q, normals(q, ff), ff, wq, q[:, :2])
     # write
-    write(f"{OUT}/{sex}.glb", meshes, B, ground); info = dict(eye=((eye-[0,ground,0])*.1).round(4).tolist(), top=round((top-ground)*.1, 4), head=((B["head"]-[0,ground,0])*.1).round(4).tolist(), ankle=((B["foot.L"]-[0,ground,0])*.1).round(4).tolist(), hc=((hc-[0,ground,0])*.1).round(4).tolist())
+    write(f"{OUT}/{sex}.glb", meshes, B, ground, cols); info = dict(eye=((eye-[0,ground,0])*.1).round(4).tolist(), top=round((top-ground)*.1, 4), head=((B["head"]-[0,ground,0])*.1).round(4).tolist(), ankle=((B["foot.L"]-[0,ground,0])*.1).round(4).tolist(), hc=((hc-[0,ground,0])*.1).round(4).tolist())
     return info
-def write(path, meshes, B, ground):
+def write(path, meshes, B, ground, cols={}):
     g = dict(asset=dict(version="2.0"), scene=0, nodes=[], meshes=[], materials=[], accessors=[], bufferViews=[], skins=[]); buf = bytearray()
     def acc(a, typ, ct, tgt=None):
         while len(buf) % 4: buf.append(0)
@@ -228,6 +246,7 @@ def write(path, meshes, B, ground):
     for name, p, n, uv, uv2, f, w in meshes:
         ix = np.argsort(-w, 1)[:, :4]; ww = np.take_along_axis(w, ix, 1); ww /= ww.sum(1, keepdims=True); n = n/np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         at = dict(POSITION=acc(p.astype(np.float32), "VEC3", 5126, 34962), NORMAL=acc(n.astype(np.float32), "VEC3", 5126, 34962), TEXCOORD_0=acc(uv.astype(np.float32), "VEC2", 5126, 34962), JOINTS_0=acc(ix.astype(np.uint16), "VEC4", 5123, 34962), WEIGHTS_0=acc(ww.astype(np.float32), "VEC4", 5126, 34962))
+        if name in cols: at["COLOR_0"] = acc(cols[name].astype(np.float32), "VEC4", 5126, 34962)
         if uv2 is not None: at["TEXCOORD_1"] = acc(uv2.astype(np.float32), "VEC2", 5126, 34962)
         g["materials"].append(dict(name=name)); g["meshes"].append(dict(name=name, primitives=[dict(attributes=at, indices=acc(f.astype(np.uint32).ravel(), "SCALAR", 5125, 34963), material=len(g["materials"])-1)])); roots.append(len(g["nodes"])); g["nodes"].append(dict(name=name, mesh=len(g["meshes"])-1, skin=0)); tot += len(f)
     g["scenes"] = [dict(nodes=roots)]

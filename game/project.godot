@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Colombo Cruise"
 config/description="A peaceful open world driving and exploration game set in Colombo, Sri Lanka."
-config/version="1.0.0"
+config/version="1.1.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.4", "Forward Plus")
 config/icon="res://assets/ui/icon.png"

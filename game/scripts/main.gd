@@ -40,6 +40,7 @@ var orbit := 0.0
 var smooth_d := 0.0
 var smooth_b := 0
 var area := ""
+var boost_t := 0.0
 var smooth_yaw := 0.0
 var shake := 0.0
 
@@ -47,14 +48,16 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; keys(); get_tree().root.title = "Colombo Cruise"
 	cam = Camera3D.new(); cam.far = 9000.0; cam.near = 0.12; cam.fov = 62.0; add_child(cam); cam.current = true
 	ui = Hud.new(); ui.main = self; add_child(ui); ui.boot()
-	if not Config.shot: await get_tree().process_frame; await get_tree().process_frame
-	City.load_data(); Roads.init(); sky = DaySky.new(); add_child(sky); sky.hour = 17.35; city = City.new(); title_cam(0.0); add_child(city); city.focus = cam.position
+	await ui.step(0.08, "Reading the map of Colombo"); City.load_data(); await ui.step(0.22, "Drawing the roads"); Roads.init(); await ui.step(0.36, "Raising the skyline")
+	sky = DaySky.new(); add_child(sky); sky.hour = 17.45; var c0 := City.new(); add_child(c0); await ui.step(0.66, "Opening the stores"); city = c0; reel_next(); title_cam(0.0); city.focus = cam.position
 	traffic = Traffic.new(); traffic.main = self; add_child(traffic); acts = Activities.new(); add_child(acts); acts.setup(self)
 	for h in Catalog.PROPERTIES: var p: Dictionary = Catalog.PROPERTIES[h]; var l := Roads.nearest(xz(City.ll(p.lat, p.lon)), 7.5); var n := Vector2(l.dir.y, -l.dir.x); var q: Vector2 = l.p + n * (l.w * 0.5 + 2.0); acts.mark("home", h, p.name, Vector3(q.x, 0, q.y), Color("b48cff"), 1)
 	for k in City.meta.chunks: var c: Dictionary = City.meta.chunks[k]; if c.has("bench"): var a := City.floats(c.bench); for i in range(0, a.size(), 3): benches.append(Vector3(a[i], a[i + 2], a[i + 1]))
 	Net.world.connect(func(w): if not Net.hosting: apply_world(w))
 	Net.event.connect(go_event); Net.players_changed.connect(sync_remotes); Net.left.connect(sync_remotes); Profile.inventory_changed.connect(on_inventory)
-	ui.ready_title()
+	await ui.step(0.8, "Switching on the lights"); city.stream(); var n0 := 0
+	while not city.ready_around(200.0) and n0 < 500: n0 += 1; await get_tree().process_frame; ui.step(minf(0.98, 0.8 + n0 * 0.002), "Polishing the paint")
+	reel_t = 0.0; acts.visible = false; ui.ready_title()
 
 static func xz(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
 func keys() -> void:
@@ -70,7 +73,8 @@ func keys() -> void:
 # ---------- session ----------
 func start_game() -> void:
 	if playing: return
-	var look := Profile.resolve(Profile.look()); body = CharacterBody3D.new(); body.collision_layer = 4; body.collision_mask = 1 | 2; body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; var cs := CollisionShape3D.new(); var cp := CapsuleShape3D.new(); cp.radius = 0.28; cp.height = 1.7; cs.shape = cp; cs.position.y = 0.9; body.add_child(cs); add_child(body); me = Person.new(); me.look = look; body.add_child(me)
+	if hero: hero.queue_free(); hero = null
+	city.hint = Vector3.INF; acts.visible = true; var look := Profile.resolve(Profile.look()); body = CharacterBody3D.new(); body.collision_layer = 4; body.collision_mask = 1 | 2; body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; var cs := CollisionShape3D.new(); var cp := CapsuleShape3D.new(); cp.radius = 0.28; cp.height = 1.7; cs.shape = cp; cs.position.y = 0.9; body.add_child(cs); add_child(body); me = Person.new(); me.look = look; body.add_child(me)
 	var at := City.ll(6.9256, 79.8455); var hm: String = Profile.d.home
 	if hm != "": var p: Dictionary = Catalog.PROPERTIES[hm]; at = City.ll(p.lat, p.lon)
 	spawn_at(at)
@@ -89,14 +93,14 @@ func place_car(p: Vector3, y: float) -> void:
 	if car and (car.id != id or car.spec.paint != sp.paint or car.spec.rim != sp.rim or int(car.spec.finish) != int(sp.finish)):
 		if in_car: me.get_parent().remove_child(me); body.add_child(me)
 		car.queue_free(); car = null
-		if in_car: _make_car(); sit_in(); car.global_position = p; car.rotation.y = y; return
+		if in_car: _make_car(); sit_in(); car.snap_to(p, y); return
 	if not car: _make_car()
-	car.global_position = p; car.rotation.y = y; car.speed = 0.0; car.slip = 0.0
+	car.snap_to(p, y)
 func _make_car() -> void: car = Vehicle.new().setup(Profile.d.current, Profile.d.vehicles[Profile.d.current]); add_child(car)
 func sit_in() -> void:
 	if me.get_parent(): me.reparent(car.body, false)
 	else: car.body.add_child(me)
-	me.position = car.seat_pos(); me.rotation = Vector3.ZERO; me.sit = 1.0; me.speed = 0.0; car.board(me); car.driven = true; in_car = true; body.process_mode = Node.PROCESS_MODE_DISABLED
+	foot_v = 0.0; me.position = car.seat_pos(); me.rotation = Vector3.ZERO; me.sit = 1.0; me.speed = 0.0; car.board(me); car.driven = true; in_car = true; body.process_mode = Node.PROCESS_MODE_DISABLED
 	if car.info.kind == "bike": me.look.hat = "helmet"; me.dress()
 func on_inventory() -> void:
 	if not playing: return
@@ -215,15 +219,48 @@ func _process(dt: float) -> void:
 	if not city: return
 	sky.update(dt); city.set_night(sky.night, fposmod(Time.get_ticks_msec() * 0.00002 + 0.86, 1.0))
 	if not playing: title_cam(dt); ambience(); return
-	drive_input(); walk(dt); camera(dt); ambience(); acts.tick(dt); travel_stats(dt); network(dt)
+	Profile.buff_t = maxf(0.0, Profile.buff_t - dt); drive_input(); walk(dt); camera(dt); ambience(); acts.tick(dt); travel_stats(dt); network(dt)
 	if not Net.on or Net.hosting: sky.weather_tick(dt)
 	if dest != Vector3.INF:
 		route_t -= dt
 		if route_t <= 0.0: route_t = 1.0; route = Roads.route(xz(player_pos()), xz(dest)); dest_left = Roads.length(route)
 		if dest_user and xz(player_pos()).distance_to(xz(dest)) < 22.0: ui.toast("You have arrived", dest_name, "place"); Sfx.ui("check"); clear_dest()
+## ---------- the film behind the start screen ----------
+const REEL := [["drive", 9.0, [6.9128, 79.8477], [6.8960, 79.8527]], ["orbit", 8.0, "lotus_tower"], ["chase", 8.5, [6.9262, 79.8447], [6.9120, 79.8492]], ["store", 7.0, "vehicle_center"], ["dolly", 7.5, "independence_hall"], ["store", 7.0, "clothing_center"], ["orbit", 8.0, "one_galle_face"]]
+var hero: Vehicle
+var reel_i := -1
+var reel_t := 0.0
+var hero_path := PackedVector2Array()
+func reel_next() -> void:
+	reel_i = (reel_i + 1) % REEL.size(); reel_t = 0.0; var q: Array = REEL[reel_i]; hero_path = PackedVector2Array(); if hero: hero.visible = false
+	if q[0] in ["drive", "chase"]:
+		hero_path = Roads.route(xz(City.ll(q[2][0], q[2][1])), xz(City.ll(q[3][0], q[3][1])))
+		if hero: hero.queue_free()
+		hero = Vehicle.new().setup("comet" if q[0] == "drive" else "nelum_e", {"paint": "c8102e" if q[0] == "drive" else "f4f4f0", "finish": 0, "rim": "151619"}); hero.remote = true; add_child(hero); hero.lights = true
+	city.hint = Vector3.INF if Config.shot else reel_at((reel_i + 1) % REEL.size())
+func reel_at(i: int) -> Vector3:
+	var q: Array = REEL[i]; if q[0] in ["drive", "chase"]: return City.ll(q[2][0], q[2][1])
+	for l in City.meta.landmarks + City.meta.shops: if l.id == q[2]: return Vector3(l.x, 0, l.z)
+	return Vector3.ZERO
+func along(d: float) -> Array:   ## a point on the left lane of the hero's road
+	for i in hero_path.size() - 1:
+		var l := hero_path[i].distance_to(hero_path[i + 1])
+		if d <= l or i == hero_path.size() - 2: var u := (hero_path[i + 1] - hero_path[i]).normalized(); var p := hero_path[i] + u * minf(d, l) + Vector2(u.y, -u.x) * 3.3; return [Vector3(p.x, 0, p.y), atan2(-u.x, -u.y)]
+		d -= l
+	return [Vector3.ZERO, 0.0]
 func title_cam(dt: float) -> void:
-	orbit += dt * 0.018; sky.speed = 0.35; var c := Vector3(-1010, 0, -860); cam.fov = 52.0; cam.position = Vector3(-1215 + sin(orbit) * 60.0, 16.0 + sin(orbit * 0.7) * 5.0, -560 + cos(orbit) * 40.0); cam.look_at(c + Vector3(sin(orbit * 0.6) * 90.0, 46, -240))
-	if sky.hour > 18.6 and sky.hour < 19.0: sky.hour = 17.0
+	if reel_i < 0: return
+	reel_t += dt; sky.speed = 0.25; if sky.hour > 18.45 and sky.hour < 19.0: sky.hour = 17.3
+	var q: Array = REEL[reel_i]; var T: float = q[1]; if reel_t >= T: reel_next(); q = REEL[reel_i]; T = q[1]
+	var k := reel_t / T; ui.film(clampf(minf(reel_t / 0.45, (T - reel_t) / 0.45), 0.0, 1.0)); var c := reel_at(reel_i)
+	match q[0]:
+		"drive", "chase":
+			var v := 16.0; var d := 34.0 + reel_t * v; var a := along(d); var b := along(d + 6.0); hero.global_position = a[0]; hero.rotation.y = lerp_angle(hero.rotation.y, a[1], 1.0 - exp(-dt * 5.0)) if reel_t > 0.1 else a[1]; hero.speed = v; hero.steer = clampf(wrapf(b[1] - a[1], -PI, PI), -0.4, 0.4); hero.visible = true
+			var h := Basis(Vector3.UP, hero.rotation.y); var off := Vector3(lerpf(3.6, 2.2, k), lerpf(0.75, 1.15, k), lerpf(-7.4, -5.2, k)) if q[0] == "drive" else Vector3(lerpf(-3.4, 2.6, k), lerpf(1.1, 1.9, k), lerpf(6.4, 7.6, k)); cam.fov = 44.0 if q[0] == "drive" else 50.0
+			cam.look_at_from_position(hero.global_position + h * off, hero.global_position + Vector3(0, 0.75, 0) + h * (Vector3(1.9, 0.15, 0) if q[0] == "drive" else Vector3(-1.4, 0.5, -6.0)))
+		"orbit": var far := 330.0 if q[2] == "lotus_tower" else 360.0; var a2 := (-2.05 if q[2] == "lotus_tower" else -1.9) + k * 0.22; cam.fov = 50.0; cam.look_at_from_position(c + Vector3(sin(a2) * far, lerpf(38, 60, k), cos(a2) * far), c + Vector3(0, 128 if q[2] == "lotus_tower" else 60, 0) + Vector3(cos(a2), 0, -sin(a2)) * 70.0)
+		"dolly": var l := Activities.landmark(q[2]); var b2 := Basis(Vector3.UP, deg_to_rad(l.rot)); cam.fov = 46.0; cam.look_at_from_position(c + b2 * Vector3(lerpf(-24, -13, k), lerpf(2.0, 3.4, k), lerpf(62, 57, k)), c + b2 * Vector3(-9, 7.5, 10))
+		"store": var g: Node3D = city.shop_nodes[q[2]]; cam.fov = 50.0; var t3 := g.global_transform; cam.look_at_from_position(t3 * Vector3(lerpf(-25, -17, k), lerpf(1.7, 2.6, k), lerpf(29, 27, k)), t3 * Vector3(lerpf(-9, -5, k), 5.6, 8))
 func inp() -> Vector2:
 	if not active() or photo: return Vector2.ZERO
 	var v := Input.get_vector("left", "right", "up", "down"); return v if touch_move == Vector2.ZERO else touch_move
@@ -238,26 +275,32 @@ func drive_input() -> void:
 	if not active(): g = 0.0; b = 0.35 if car.speed > 0.5 else 0.0
 	car.throttle = g; car.brake = b; car.handbrake = pressed("brake") or hold; car.horn = pressed("horn")
 	if City.surface(car.global_position.x, car.global_position.z) == 0 and not acts.landmark("galle_face_pier").is_empty(): var l := Roads.lane(car.global_position, 6.0); place_car(l[0], l[1])
+var foot_v := 0.0
 func walk(dt: float) -> void:
 	if in_car or busy or bench: return
-	var v := inp(); var run := pressed("run") or v.length() > 0.96 and touch_move != Vector2.ZERO; var sp := (4.7 if run else 1.75) * minf(1.0, v.length()); var dir := Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw)
-	if v.length() > 0.08: body.rotation.y = lerp_angle(body.rotation.y, atan2(-dir.x, -dir.z), clampf(dt * 9.0, 0, 1)); me.emote_t = 0.0 if me.emote_t > 0.4 else me.emote_t
-	else: sp = 0.0
-	var before := body.global_position; body.velocity = body.velocity.lerp((dir.normalized() if v.length() > 0.08 else Vector3.ZERO) * sp, clampf(dt * 10.0, 0, 1)); body.move_and_slide()
+	var v := inp(); var run := pressed("run") or v.length() > 0.96 and touch_move != Vector2.ZERO; var goal := (4.3 if run else 1.5) * (1.22 if boost_t > 0.0 else 1.0) * minf(1.0, v.length()); var dir := Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw)
+	boost_t = maxf(0.0, boost_t - dt)
+	if v.length() > 0.08:
+		# people turn faster when slow and arc round when running
+		var want := atan2(-dir.x, -dir.z); var d := wrapf(want - body.rotation.y, -PI, PI); body.rotation.y += clampf(d * 7.0, -1.0, 1.0) * lerpf(6.5, 4.2, clampf(foot_v / 4.0, 0.0, 1.0)) * dt if absf(d) > 0.02 else d
+		goal *= clampf(1.15 - absf(d) * 0.45, 0.25, 1.0); me.emote_t = 0.0 if me.emote_t > 0.4 else me.emote_t
+	else: goal = 0.0
+	foot_v = move_toward(foot_v, goal, dt * (3.4 if goal > foot_v else 5.2)); dir = -body.global_basis.z; var sp := foot_v
+	var before := body.global_position; body.velocity = dir * sp; body.move_and_slide()
 	if City.surface(body.global_position.x, body.global_position.z) == 0 and not city.on_pier(body.global_position): body.global_position = before
 	body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if not city.on_pier(body.global_position) or City.surface(body.global_position.x, body.global_position.z) else 1.2, clampf(dt * 14.0, 0, 1)); me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
-	if me.speed > 0.4: step_t -= dt * me.speed; if step_t <= 0.0: step_t = 0.75 + me.speed * 0.17; Sfx.play_at("step", body.global_position, 0.25)
+	if me.speed > 0.4: step_t -= dt * me.speed; if step_t <= 0.0: step_t = Person.stride(me.speed) * 0.5; Sfx.play_at("step", body.global_position, 0.25)
 	Profile.bump("walk", me.speed * dt); Profile.daily("walk", me.speed * dt)
 func camera(dt: float) -> void:
 	look_t += dt; var js := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)); if js.length() > 0.15 and active(): look(js * dt * 2.4)
 	var piv: Vector3; var dist := 3.4 * zoom; var fov := 60.0
-	if photo: piv = (me.global_position + Vector3(0, 1.62, 0)) if not in_car else car.global_position + Vector3(0, car.info.size[1] + 0.4, 0); cam.fov = lerpf(cam.fov, 62.0 * zoom, dt * 10.0); cam.global_position = piv; cam.rotation = Vector3(pitch, yaw, 0); return
+	if photo: piv = (me.global_position + Vector3(0, 1.62, 0)) if not in_car else car.vis.global_position + Vector3(0, car.info.size[1] + 0.4, 0); cam.fov = lerpf(cam.fov, 62.0 * zoom, dt * 10.0); cam.global_position = piv; cam.rotation = Vector3(pitch, yaw, 0); return
 	if in_car or car and busy and me.get_parent() == car.body:
-		var sz: Array = car.info.size; var spd := absf(car.speed); if look_t > 1.6 and spd > 1.5: smooth_yaw = lerp_angle(smooth_yaw, car.rotation.y - car.slip * 0.6 if car.speed > -1.0 else car.rotation.y, clampf(dt * 3.2, 0, 1)); yaw = lerp_angle(yaw, smooth_yaw, clampf(dt * 5.0, 0, 1)); pitch = lerpf(pitch, -0.13, dt * 2.0)
+		var sz: Array = car.info.size; var spd := absf(car.speed); if look_t > 1.6 and spd > 1.5: smooth_yaw = lerp_angle(smooth_yaw, car.vis.global_rotation.y - clampf(car.slip, -0.5, 0.5) * 0.45 - car.steer * 0.12 if car.speed > -1.0 else car.vis.global_rotation.y, 1.0 - exp(-dt * 4.2)); yaw = lerp_angle(yaw, smooth_yaw, 1.0 - exp(-dt * 7.0)); pitch = lerpf(pitch, -0.13, dt * 2.0)
 		else: smooth_yaw = yaw
 		if cam_mode == 2 and in_car:
-			var s := car.seat_pos(); cam.global_transform = car.body.global_transform * Transform3D(Basis.from_euler(Vector3(pitch + 0.10, wrapf(yaw - car.rotation.y, -PI, PI), 0)), s + Vector3(0, 0.66, -0.06)); cam.fov = lerpf(cam.fov, 74.0, dt * 5.0); me.visible = false; return
-		me.visible = true; piv = car.global_position + Vector3(0, sz[1] * 0.82 + 0.15, 0); dist = (sz[2] * 0.82 + 2.5) * zoom * (1.55 if cam_mode == 1 else 1.0) + spd * 0.035; fov = 60.0 + clampf(spd * 0.33, 0.0, 17.0)
+			var s := car.seat_pos(); cam.global_transform = car.body.global_transform * Transform3D(Basis.from_euler(Vector3(pitch + 0.10, wrapf(yaw - car.vis.global_rotation.y, -PI, PI), 0)), s + Vector3(0, 0.66, -0.06)); cam.fov = lerpf(cam.fov, 74.0, dt * 5.0); me.visible = false; return
+		me.visible = true; piv = car.vis.global_position + Vector3(0, sz[1] * 0.82 + 0.15, 0); dist = (sz[2] * 0.82 + 2.5) * zoom * (1.55 if cam_mode == 1 else 1.0) + spd * 0.035; fov = 60.0 + clampf(spd * 0.33, 0.0, 17.0)
 	else: me.visible = true; piv = body.global_position + Vector3(0, 1.5 if not bench else 0.9, 0) + Vector3(0.35, 0, 0).rotated(Vector3.UP, yaw); dist *= 1.5 if cam_mode == 1 else (0.62 if cam_mode == 2 else 1.0)
 	cam_dist = lerpf(cam_dist, dist, clampf(dt * 6.0, 0, 1)); var b := Basis.from_euler(Vector3(pitch, yaw, 0)); var to := piv + b.z * cam_dist; var q := PhysicsRayQueryParameters3D.create(piv, to, 1); var h := get_world_3d().direct_space_state.intersect_ray(q)
 	if h: to = piv + (h.position - piv) * 0.92
