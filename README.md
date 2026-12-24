@@ -10,19 +10,20 @@
 
 ## Download
 
-Pick your device. The latest files are always on the [Releases page](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest).
+Pick your device and click the file name. The download starts right away.
 
 | Your device | File | How to install |
 |---|---|---|
-| **Windows** 10 or 11, 64 bit | [ColomboCruise_Windows_Setup.exe](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest/download/ColomboCruise_Windows_Setup.exe) | Run the setup and follow the steps |
-| **Mac**, Apple silicon or Intel | [ColomboCruise_Mac.zip](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest/download/ColomboCruise_Mac.zip) | Open the download and move the game to Applications |
-| **Android** 7 or newer, 64 bit | [ColomboCruise_Android.apk](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest/download/ColomboCruise_Android.apk) | Open the file and allow installs from your browser |
-| **HarmonyOS** 4 or older | [ColomboCruise_Android.apk](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest/download/ColomboCruise_Android.apk) | Same as Android |
+| **Windows** 10 or 11, 64 bit | [ColomboCruise_Windows_Setup.exe](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/raw/downloads/ColomboCruise_Windows_Setup.exe) | Run the setup and follow the steps |
+| **Mac**, Apple silicon or Intel | [ColomboCruise_Mac.zip](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/raw/downloads/ColomboCruise_Mac.zip) | Open the download and move the game to Applications |
+| **Android** 7 or newer, 64 bit | [ColomboCruise_Android.apk](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/raw/downloads/ColomboCruise_Android.apk) | Open the file and allow installs from your browser |
+| **HarmonyOS** 4 or older | [ColomboCruise_Android.apk](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/raw/downloads/ColomboCruise_Android.apk) | Same as Android |
 | **iPhone and iPad** | See the note below | Needs an Apple developer signature |
-| **Linux**, 64 bit | [ColomboCruise_Linux.tar.gz](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/releases/latest/download/ColomboCruise_Linux.tar.gz) | Extract and run |
+| **Linux**, 64 bit | [ColomboCruise_Linux.tar.gz](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/raw/downloads/ColomboCruise_Linux.tar.gz) | Extract and run |
 
 **Good to know**
 
+* To check a download, compare it with [SHA256SUMS.txt](https://github.com/CodexusTechnologies/Colombo-Cruise-Game/blob/downloads/SHA256SUMS.txt).
 * **Windows** may show a blue notice because the setup is not yet signed with a paid certificate. Choose More info, then Run anyway.
 * **Mac** may block the first launch for the same reason. Open System Settings, then Privacy and Security, and choose Open Anyway.
 * **iPhone and iPad** only accept apps signed by an Apple developer account. The project includes the iOS export and a build workflow. A public iOS download will follow once the app is signed.
@@ -174,7 +175,7 @@ docs          guides and pictures
 .github       the build and release workflow
 ```
 
-To publish a new version, push a tag such as `v1.0.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling.
+To publish a new version, push a tag such as `v1.0.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
 
 ## Credits and licences
 
