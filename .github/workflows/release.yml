@@ -50,13 +50,16 @@ jobs:
           godot --headless --path game --import || true
           godot --headless --path game --audio-driver Dummy --fixed-fps 60 res://tests/run_tests.tscn
       - name: Export
+        env: { HAS_KEY: "${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}" }
         run: |
           mkdir -p build/windows build/macos build/linux build/android
           godot --headless --path game --export-release Windows ../build/windows/ColomboCruise.exe
           godot --headless --path game --export-release Linux ../build/linux/ColomboCruise.x86_64
           godot --headless --path game --export-release Android ../build/android/ColomboCruise.apk
           makensis -V2 -DVERSION=$(grep 'config/version' game/project.godot | cut -d'"' -f2) installers/windows.nsi
-          mkdir out && mv build/ColomboCruise_Windows_Setup.exe out/ && mv build/android/ColomboCruise.apk out/ColomboCruise_Android.apk
+          mkdir out && mv build/ColomboCruise_Windows_Setup.exe out/
+          # only a build signed with the real key may be published, otherwise players could not update
+          if [ "$HAS_KEY" = "true" ]; then mv build/android/ColomboCruise.apk out/ColomboCruise_Android.apk; fi
           tar czf out/ColomboCruise_Linux.tar.gz -C build/linux ColomboCruise.x86_64
       - uses: actions/upload-artifact@v4
         with: { name: desktop_android, path: out }

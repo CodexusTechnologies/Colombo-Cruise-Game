@@ -174,7 +174,7 @@ docs          guides and pictures
 .github       the build and release workflow
 ```
 
-To publish a new version, push a tag such as `v1.0.1`. The workflow tests the game, builds the installers and adds them to a new release.
+To publish a new version, push a tag such as `v1.0.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling.
 
 ## Credits and licences
 
