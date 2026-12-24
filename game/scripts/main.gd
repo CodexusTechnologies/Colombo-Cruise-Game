@@ -1,0 +1,326 @@
+extends Node3D
+## Colombo Cruise. Owns the world, the player, the camera and the session.
+
+var city: City
+var sky: DaySky
+var traffic: Traffic
+var acts: Activities
+var ui: Hud
+var cam: Camera3D
+var body: CharacterBody3D
+var me: Person
+var car: Vehicle
+var in_car := false
+var busy := false
+var hold := false
+var playing := false
+var paused := false
+var photo := false
+var bench := false
+var yaw := 0.0
+var pitch := -0.18
+var look_t := 9.0
+var cam_mode := 0
+var cam_dist := 5.0
+var zoom := 1.0
+var dest := Vector3.INF
+var dest_name := ""
+var dest_user := false
+var dest_left := 0.0
+var route := PackedVector2Array()
+var route_t := 0.0
+var remotes := {}
+var touch_move := Vector2.ZERO
+var touch_btn := {}
+var benches: PackedVector3Array = []
+var net_t := 0.0
+var world_t := 0.0
+var step_t := 0.0
+var orbit := 0.0
+var smooth_d := 0.0
+var smooth_b := 0
+var area := ""
+var smooth_yaw := 0.0
+var shake := 0.0
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS; keys(); get_tree().root.title = "Colombo Cruise"
+	cam = Camera3D.new(); cam.far = 9000.0; cam.near = 0.12; cam.fov = 62.0; add_child(cam); cam.current = true
+	ui = Hud.new(); ui.main = self; add_child(ui); ui.boot()
+	if not Config.shot: await get_tree().process_frame; await get_tree().process_frame
+	City.load_data(); Roads.init(); sky = DaySky.new(); add_child(sky); sky.hour = 17.35; city = City.new(); title_cam(0.0); add_child(city); city.focus = cam.position
+	traffic = Traffic.new(); traffic.main = self; add_child(traffic); acts = Activities.new(); add_child(acts); acts.setup(self)
+	for h in Catalog.PROPERTIES: var p: Dictionary = Catalog.PROPERTIES[h]; var l := Roads.nearest(xz(City.ll(p.lat, p.lon)), 7.5); var n := Vector2(l.dir.y, -l.dir.x); var q: Vector2 = l.p + n * (l.w * 0.5 + 2.0); acts.mark("home", h, p.name, Vector3(q.x, 0, q.y), Color("b48cff"), 1)
+	for k in City.meta.chunks: var c: Dictionary = City.meta.chunks[k]; if c.has("bench"): var a := City.floats(c.bench); for i in range(0, a.size(), 3): benches.append(Vector3(a[i], a[i + 2], a[i + 1]))
+	Net.world.connect(func(w): if not Net.hosting: apply_world(w))
+	Net.event.connect(go_event); Net.players_changed.connect(sync_remotes); Net.left.connect(sync_remotes); Profile.inventory_changed.connect(on_inventory)
+	ui.ready_title()
+
+static func xz(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
+func keys() -> void:
+	var K := {"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "run": [KEY_SHIFT], "brake": [KEY_SPACE], "use": [KEY_E, KEY_ENTER], "camera": [KEY_C], "lights": [KEY_L], "horn": [KEY_H], "map": [KEY_M], "chat": [KEY_T], "talk": [KEY_V], "photo": [KEY_P], "menu": [KEY_ESCAPE, KEY_TAB], "reset": [KEY_R], "ride": [KEY_G], "call": [KEY_B], "emote1": [KEY_1], "emote2": [KEY_2], "emote3": [KEY_3], "cancel": [KEY_X]}
+	var J := {"use": JOY_BUTTON_Y, "brake": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "camera": JOY_BUTTON_RIGHT_STICK, "horn": JOY_BUTTON_LEFT_SHOULDER, "lights": JOY_BUTTON_DPAD_UP, "map": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START, "photo": JOY_BUTTON_DPAD_DOWN, "ride": JOY_BUTTON_DPAD_LEFT, "call": JOY_BUTTON_DPAD_RIGHT, "reset": JOY_BUTTON_X, "cancel": JOY_BUTTON_B}
+	for a in K:
+		if not InputMap.has_action(a): InputMap.add_action(a, 0.25)
+		for k in K[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
+		if J.has(a): var b := InputEventJoypadButton.new(); b.button_index = J[a]; InputMap.action_add_event(a, b)
+	for q in [["left", JOY_AXIS_LEFT_X, -1.0], ["right", JOY_AXIS_LEFT_X, 1.0], ["up", JOY_AXIS_LEFT_Y, -1.0], ["down", JOY_AXIS_LEFT_Y, 1.0]]: var m := InputEventJoypadMotion.new(); m.axis = q[1]; m.axis_value = q[2]; InputMap.action_add_event(q[0], m)
+	for q in [["gas", JOY_AXIS_TRIGGER_RIGHT], ["rev", JOY_AXIS_TRIGGER_LEFT]]: InputMap.add_action(q[0], 0.05); var m := InputEventJoypadMotion.new(); m.axis = q[1]; m.axis_value = 1.0; InputMap.action_add_event(q[0], m)
+
+# ---------- session ----------
+func start_game() -> void:
+	if playing: return
+	var look := Profile.resolve(Profile.look()); body = CharacterBody3D.new(); body.collision_layer = 4; body.collision_mask = 1 | 2; body.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; var cs := CollisionShape3D.new(); var cp := CapsuleShape3D.new(); cp.radius = 0.28; cp.height = 1.7; cs.shape = cp; cs.position.y = 0.9; body.add_child(cs); add_child(body); me = Person.new(); me.look = look; body.add_child(me)
+	var at := City.ll(6.9256, 79.8455); var hm: String = Profile.d.home
+	if hm != "": var p: Dictionary = Catalog.PROPERTIES[hm]; at = City.ll(p.lat, p.lon)
+	spawn_at(at)
+	if Net.on and not Net.hosting: var k := absi(Net.my_id()) % 5 + 1; var bk := car.global_basis.z * 8.0 * k; car.global_position += bk; body.global_position += bk; ground(body)
+	sky.hour = float(Profile.d.hour); sky.speed = 1.0; playing = true; city.focus = body.position; ui.enter_game()
+	if Net.on and not Net.hosting: apply_world(Net.last_world)
+	for i in 8: traffic.spawn_car(true); 
+	for i in 6: traffic.spawn_person(true)
+	sync_remotes(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not Config.touch() and not Config.shot else Input.MOUSE_MODE_VISIBLE
+
+func spawn_at(p: Vector3) -> void:
+	var l := Roads.lane(p, 7.5, 1.4); place_car(l[0], l[1]); var side := Vector3(cos(l[1]), 0, -sin(l[1])); if in_car: in_car = false; car.driver = null; car.driven = false; me.sit = 0.0; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO
+	body.global_position = car.global_position - side * 3.4 + car.global_basis.z * 0.5; ground(body); body.rotation.y = l[1] - 0.5; yaw = l[1] - 0.45; smooth_yaw = yaw
+func place_car(p: Vector3, y: float) -> void:
+	var id: String = Profile.d.current; var sp: Dictionary = Profile.d.vehicles[id]
+	if car and (car.id != id or car.spec.paint != sp.paint or car.spec.rim != sp.rim or int(car.spec.finish) != int(sp.finish)):
+		if in_car: me.get_parent().remove_child(me); body.add_child(me)
+		car.queue_free(); car = null
+		if in_car: _make_car(); sit_in(); car.global_position = p; car.rotation.y = y; return
+	if not car: _make_car()
+	car.global_position = p; car.rotation.y = y; car.speed = 0.0; car.slip = 0.0
+func _make_car() -> void: car = Vehicle.new().setup(Profile.d.current, Profile.d.vehicles[Profile.d.current]); add_child(car)
+func sit_in() -> void:
+	if me.get_parent(): me.reparent(car.body, false)
+	else: car.body.add_child(me)
+	me.position = car.seat_pos(); me.rotation = Vector3.ZERO; me.sit = 1.0; me.speed = 0.0; car.board(me); car.driven = true; in_car = true; body.process_mode = Node.PROCESS_MODE_DISABLED
+	if car.info.kind == "bike": me.look.hat = "helmet"; me.dress()
+func on_inventory() -> void:
+	if not playing: return
+	me.look = Profile.resolve(Profile.look()); if me.look.sex != _sex: _sex = me.look.sex; me.build()
+	else: me.dress()
+	if car: place_car(car.global_position, car.rotation.y)
+	Net.refresh_me()
+var _sex := "male"
+func use_vehicle(id: String) -> void:
+	if not Profile.d.vehicles.has(id): return
+	Profile.d.current = id; Profile.save()
+	if playing: var was := in_car; if was: leave_now()
+	if playing: bring_car(); Net.refresh_me()
+func leave_now() -> void: car.driver = null; car.driven = false; in_car = false; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO; me.sit = 0.0; body.process_mode = Node.PROCESS_MODE_INHERIT; body.global_position = car.exit_pos(); ground(body); me.look = Profile.resolve(Profile.look()); me.dress()
+func bring_car() -> void:
+	if in_car or busy: return
+	var l := Roads.lane(body.global_position, 6.0, 1.2); place_car(l[0], l[1]); Sfx.ui("check"); ui.toast("Your vehicle is here", Catalog.VEHICLES[car.id].name, "place")
+func travel(p: Vector3) -> void:
+	if not acts.cur.is_empty(): ui.toast("Finish your activity first", "", "info"); return
+	ui.fade(func(): spawn_at(p); city.focus = body.position; traffic.clear())
+func rest(h: float) -> void: ui.fade(func(): sky.hour = h; sky.update(0.0); Profile.d.hour = h; Profile.save())
+func ground(n: Node3D) -> void: n.global_position.y = City.height(n.global_position.x, n.global_position.z)
+
+# ---------- queries used by other systems ----------
+func player_pos() -> Vector3: return car.global_position if in_car else body.global_position
+func focus_pos() -> Vector3: return player_pos() if playing else cam.global_position
+func vehicles() -> Array:
+	var o := []; if car: o.append(car)
+	for r in remotes.values(): if is_instance_valid(r.car): o.append(r.car)
+	return o
+func walkers() -> Array:
+	var o := []; if playing and not in_car: o.append(body.global_position)
+	for r in remotes.values(): if not r.inside: o.append(r.p.global_position)
+	return o
+func set_dest(p: Vector3, n: String, user := true) -> void: dest = p; dest_name = n; dest_user = user; route = Roads.route(xz(player_pos()), xz(p)); dest_left = Roads.length(route); route_t = 0.0
+func clear_dest() -> void: dest = Vector3.INF; route = PackedVector2Array(); dest_left = 0.0
+
+# ---------- input ----------
+func active() -> bool: return playing and not ui.blocking() and not busy
+func _unhandled_input(e: InputEvent) -> void:
+	if not playing: return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not ui.blocking(): look(e.relative * 0.0026)
+	elif e is InputEventMouseButton and e.pressed and not ui.blocking():
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP: zoom = clampf(zoom * 0.9, 0.12 if photo else 0.6, 1.8)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: zoom = clampf(zoom * 1.1, 0.12 if photo else 0.6, 1.8)
+		elif e.button_index == MOUSE_BUTTON_LEFT and photo: snap()
+		elif not Config.touch(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if e.is_action_pressed("menu") and not e.is_echo(): ui.toggle_menu(); get_viewport().set_input_as_handled(); return
+	if ui.blocking() or e.is_echo(): return
+	for a in ["use", "camera", "lights", "map", "chat", "photo", "reset", "ride", "call", "emote1", "emote2", "emote3", "cancel"]: if e.is_action_pressed(a): do(a); get_viewport().set_input_as_handled(); return
+func look(d: Vector2) -> void: var s: float = Config.data.sens * (zoom if photo else 1.0); yaw -= d.x * s; pitch = clampf(pitch - d.y * s * (-1.0 if Config.data.invert else 1.0), -1.2, 1.1 if photo else 0.45); look_t = 0.0
+func do(a: String) -> void:
+	match a:
+		"use":
+			if photo: snap()
+			elif not busy: use()
+		"camera": cam_mode = (cam_mode + 1) % 3; Sfx.ui("hover")
+		"lights": if in_car: car.lights = not car.lights; Sfx.ui("click")
+		"map": ui.open("map")
+		"chat": ui.focus_chat()
+		"photo": photo = not photo; zoom = 1.0; ui.photo_mode(photo); Sfx.ui("click"); me.visible = not (photo and not in_car)
+		"reset": if in_car and absf(car.speed) < 4.0: var l := Roads.lane(car.global_position, 6.0); place_car(l[0], l[1])
+		"ride": if acts.cur.is_empty(): var r := acts.ride(); if r != "": ui.toast("Not yet", r, "info")
+		"call": bring_car()
+		"emote1": emote("wave")
+		"emote2": emote("ayubowan")
+		"emote3": emote("dance")
+		"cancel": acts.cancel()
+func emote(n: String) -> void: if not in_car: me.play_emote(n, 3.2 if n != "dance" else 8.0)
+func snap() -> void:
+	Sfx.ui("shutter"); ui.flash(); acts.photo(cam)
+	if Config.shot: return
+	ui.visible = false; await RenderingServer.frame_post_draw; var im := get_viewport().get_texture().get_image(); ui.visible = true; DirAccess.make_dir_recursive_absolute("user://photos"); im.save_jpg("user://photos/colombo_%d.jpg" % Time.get_unix_time_from_system(), 0.92)
+func prompt() -> Array:   ## what the use key does right now
+	if busy or not playing: return []
+	if bench: return ["use", "Stand up"]
+	var m := acts.nearest_mark(player_pos())
+	if in_car: return ["mark", {"trial": "Start ", "park": "Start ", "tour": "Start ", "shop": "Enter ", "home": "Visit "}[m.kind] + m.name, m] if not m.is_empty() and absf(car.speed) < 6.0 else (["use", "Get out"] if absf(car.speed) < 1.5 else [])
+	if not m.is_empty(): return ["mark", {"trial": "Start ", "park": "Start ", "tour": "Start ", "shop": "Enter ", "home": "Visit "}[m.kind] + m.name, m]
+	if car and body.global_position.distance_to(car.global_position) < 3.2 + car.info.size[2] * 0.4: return ["use", "Get in " + car.stat.name]
+	for b in benches: if Vector2(b.x - body.global_position.x, b.z - body.global_position.z).length() < 1.7: return ["bench", "Sit and enjoy the view", b]
+	return []
+func use() -> void:
+	var p := prompt(); if p.is_empty(): return
+	if p[0] == "mark":
+		if p[2].kind == "shop": ui.open("shop_" + p[2].id)
+		elif p[2].kind == "home": ui.open("home_" + p[2].id)
+		else: var r := acts.begin(p[2]); if r != "": ui.toast("Not yet", r, "info"); Sfx.ui("back")
+	elif bench: stand()
+	elif p[0] == "bench": sit_bench(p[2])
+	elif in_car: get_out()
+	else: get_in()
+func sit_bench(b: Vector3) -> void:
+	busy = true; bench = true; body.process_mode = Node.PROCESS_MODE_DISABLED; var y := City.height(b.x, b.z); var t := create_tween().set_parallel(); me.seat_cfg = {"hands": Vector3(0.13, 0.12, 0.30), "feet": Vector3(0.12, -0.43, 0.43), "lean": -0.10, "wheel": true}; me.speed = 0.0
+	var ry := -b.y; var back := Vector3(sin(ry), 0, cos(ry)); t.tween_property(body, "global_position", Vector3(b.x, y + 0.50, b.z) + back * 0.10, 0.9).set_trans(Tween.TRANS_SINE); body.rotation.y = lerp_angle(body.rotation.y, ry, 1.0); yaw = ry; t.tween_property(me, "sit", 1.0, 0.9); await t.finished; busy = false
+func stand() -> void:
+	busy = true; var f := -body.global_basis.z; var t := create_tween().set_parallel(); var p := body.global_position + f * 0.7; p.y = City.height(p.x, p.z); t.tween_property(me, "sit", 0.0, 0.7); t.tween_property(body, "global_position", p, 0.7); await t.finished; bench = false; body.process_mode = Node.PROCESS_MODE_INHERIT; busy = false
+func get_in() -> void:
+	busy = true; body.process_mode = Node.PROCESS_MODE_DISABLED; var v := car; var to := v.exit_pos(); to.y = City.height(to.x, to.z); var d := xz(to - body.global_position); var T := clampf(d.length() / 2.2, 0.15, 1.6); me.speed = d.length() / T
+	if d.length() > 0.3: body.rotation.y = atan2(-d.x, -d.y)
+	var t := create_tween(); t.tween_property(body, "global_position", to, T); await t.finished; me.speed = 0.0; Sfx.play_at("door", to)
+	me.seat_cfg = v.seat_cfg(); me.reparent(v.body, true); t = create_tween().set_parallel(); t.tween_property(v, "door_open", 1.0, 0.35); t.tween_property(me, "rotation", Vector3(0, wrapf(me.rotation.y, -PI, PI) * 0.5 + (0.9 if v.info.kind != "bike" else 0.0), 0), 0.35); await t.finished
+	t = create_tween().set_parallel(); t.tween_property(me, "position", v.seat_pos(), 0.75).set_trans(Tween.TRANS_SINE); t.tween_property(me, "rotation", Vector3.ZERO, 0.75); t.tween_property(me, "sit", 1.0, 0.7).set_trans(Tween.TRANS_SINE); await t.finished
+	t = create_tween(); t.tween_property(v, "door_open", 0.0, 0.3); await t.finished; Sfx.play_at("door", to, 0.8); sit_in(); smooth_yaw = v.rotation.y; yaw = v.rotation.y; look_t = 9.0; busy = false
+	if car.stat.engine != "ev": Sfx.play_at("bump", to, 0.15)
+	car.lights = sky.night > 0.35; ui.tip("drive")
+func get_out() -> void:
+	busy = true; var v := car; v.driven = false; v.speed = 0.0; var to := v.exit_pos(); to.y = City.height(to.x, to.z); var t := create_tween(); t.tween_property(v, "door_open", 1.0, 0.3); Sfx.play_at("door", to); await t.finished
+	v.driver = null; v.horn = false; t = create_tween().set_parallel(); t.tween_property(me, "position", v.body.to_local(to), 0.85).set_trans(Tween.TRANS_SINE); t.tween_property(me, "sit", 0.0, 0.8).set_trans(Tween.TRANS_SINE); t.tween_property(me, "rotation", Vector3(0, -PI * 0.5 if v.info.exit[0] > 0 else PI * 0.5, 0), 0.8); await t.finished
+	body.global_position = to; body.global_rotation = Vector3(0, me.global_rotation.y, 0); me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO; in_car = false; body.process_mode = Node.PROCESS_MODE_INHERIT
+	if v.info.kind == "bike": me.look = Profile.resolve(Profile.look()); me.dress()
+	busy = false; t = create_tween(); t.tween_property(v, "door_open", 0.0, 0.35)
+
+# ---------- every frame ----------
+func _process(dt: float) -> void:
+	if not city: return
+	sky.update(dt); city.set_night(sky.night, fposmod(Time.get_ticks_msec() * 0.00002 + 0.86, 1.0))
+	if not playing: title_cam(dt); ambience(); return
+	drive_input(); walk(dt); camera(dt); ambience(); acts.tick(dt); travel_stats(dt); network(dt)
+	if not Net.on or Net.hosting: sky.weather_tick(dt)
+	if dest != Vector3.INF:
+		route_t -= dt
+		if route_t <= 0.0: route_t = 1.0; route = Roads.route(xz(player_pos()), xz(dest)); dest_left = Roads.length(route)
+		if dest_user and xz(player_pos()).distance_to(xz(dest)) < 22.0: ui.toast("You have arrived", dest_name, "place"); Sfx.ui("check"); clear_dest()
+func title_cam(dt: float) -> void:
+	orbit += dt * 0.018; sky.speed = 0.35; var c := Vector3(-1010, 0, -860); cam.fov = 52.0; cam.position = Vector3(-1215 + sin(orbit) * 60.0, 16.0 + sin(orbit * 0.7) * 5.0, -560 + cos(orbit) * 40.0); cam.look_at(c + Vector3(sin(orbit * 0.6) * 90.0, 46, -240))
+	if sky.hour > 18.6 and sky.hour < 19.0: sky.hour = 17.0
+func inp() -> Vector2:
+	if not active() or photo: return Vector2.ZERO
+	var v := Input.get_vector("left", "right", "up", "down"); return v if touch_move == Vector2.ZERO else touch_move
+func pressed(a: String) -> bool: return active() and (Input.is_action_pressed(a) or touch_btn.get(a, false))
+func drive_input() -> void:
+	if not in_car: return
+	var v := inp(); var kb := touch_move == Vector2.ZERO
+	car.steer_in = v.x if active() else 0.0; var g := 0.0; var b := 0.0
+	if Config.touch() and not kb or Config.touch(): g = 1.0 if touch_btn.get("gas", false) else 0.0; b = 1.0 if touch_btn.get("rev", false) else 0.0
+	if active() and not photo: g = maxf(g, maxf(Input.get_action_strength("gas"), Input.get_action_strength("up") if kb and not Input.is_joy_button_pressed(0, JOY_BUTTON_INVALID) else 0.0)); b = maxf(b, maxf(Input.get_action_strength("rev"), Input.get_action_strength("down") if kb else 0.0))
+	if hold or busy or paused: g = 0.0; b = 1.0 if car.speed > 0.4 else 0.0
+	if not active(): g = 0.0; b = 0.35 if car.speed > 0.5 else 0.0
+	car.throttle = g; car.brake = b; car.handbrake = pressed("brake") or hold; car.horn = pressed("horn")
+	if City.surface(car.global_position.x, car.global_position.z) == 0 and not acts.landmark("galle_face_pier").is_empty(): var l := Roads.lane(car.global_position, 6.0); place_car(l[0], l[1])
+func walk(dt: float) -> void:
+	if in_car or busy or bench: return
+	var v := inp(); var run := pressed("run") or v.length() > 0.96 and touch_move != Vector2.ZERO; var sp := (4.7 if run else 1.75) * minf(1.0, v.length()); var dir := Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw)
+	if v.length() > 0.08: body.rotation.y = lerp_angle(body.rotation.y, atan2(-dir.x, -dir.z), clampf(dt * 9.0, 0, 1)); me.emote_t = 0.0 if me.emote_t > 0.4 else me.emote_t
+	else: sp = 0.0
+	var before := body.global_position; body.velocity = body.velocity.lerp((dir.normalized() if v.length() > 0.08 else Vector3.ZERO) * sp, clampf(dt * 10.0, 0, 1)); body.move_and_slide()
+	if City.surface(body.global_position.x, body.global_position.z) == 0 and not city.on_pier(body.global_position): body.global_position = before
+	body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if not city.on_pier(body.global_position) or City.surface(body.global_position.x, body.global_position.z) else 1.2, clampf(dt * 14.0, 0, 1)); me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
+	if me.speed > 0.4: step_t -= dt * me.speed; if step_t <= 0.0: step_t = 0.75 + me.speed * 0.17; Sfx.play_at("step", body.global_position, 0.25)
+	Profile.bump("walk", me.speed * dt); Profile.daily("walk", me.speed * dt)
+func camera(dt: float) -> void:
+	look_t += dt; var js := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)); if js.length() > 0.15 and active(): look(js * dt * 2.4)
+	var piv: Vector3; var dist := 3.4 * zoom; var fov := 60.0
+	if photo: piv = (me.global_position + Vector3(0, 1.62, 0)) if not in_car else car.global_position + Vector3(0, car.info.size[1] + 0.4, 0); cam.fov = lerpf(cam.fov, 62.0 * zoom, dt * 10.0); cam.global_position = piv; cam.rotation = Vector3(pitch, yaw, 0); return
+	if in_car or car and busy and me.get_parent() == car.body:
+		var sz: Array = car.info.size; var spd := absf(car.speed); if look_t > 1.6 and spd > 1.5: smooth_yaw = lerp_angle(smooth_yaw, car.rotation.y - car.slip * 0.6 if car.speed > -1.0 else car.rotation.y, clampf(dt * 3.2, 0, 1)); yaw = lerp_angle(yaw, smooth_yaw, clampf(dt * 5.0, 0, 1)); pitch = lerpf(pitch, -0.13, dt * 2.0)
+		else: smooth_yaw = yaw
+		if cam_mode == 2 and in_car:
+			var s := car.seat_pos(); cam.global_transform = car.body.global_transform * Transform3D(Basis.from_euler(Vector3(pitch + 0.10, wrapf(yaw - car.rotation.y, -PI, PI), 0)), s + Vector3(0, 0.66, -0.06)); cam.fov = lerpf(cam.fov, 74.0, dt * 5.0); me.visible = false; return
+		me.visible = true; piv = car.global_position + Vector3(0, sz[1] * 0.82 + 0.15, 0); dist = (sz[2] * 0.82 + 2.5) * zoom * (1.55 if cam_mode == 1 else 1.0) + spd * 0.035; fov = 60.0 + clampf(spd * 0.33, 0.0, 17.0)
+	else: me.visible = true; piv = body.global_position + Vector3(0, 1.5 if not bench else 0.9, 0) + Vector3(0.35, 0, 0).rotated(Vector3.UP, yaw); dist *= 1.5 if cam_mode == 1 else (0.62 if cam_mode == 2 else 1.0)
+	cam_dist = lerpf(cam_dist, dist, clampf(dt * 6.0, 0, 1)); var b := Basis.from_euler(Vector3(pitch, yaw, 0)); var to := piv + b.z * cam_dist; var q := PhysicsRayQueryParameters3D.create(piv, to, 1); var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h: to = piv + (h.position - piv) * 0.92
+	to.y = maxf(to.y, City.height(to.x, to.z) + 0.25); cam.global_position = to; cam.global_basis = b; cam.fov = lerpf(cam.fov, fov, clampf(dt * 4.0, 0, 1))
+func ambience() -> void:
+	var p := cam.global_position; var sea := 0.0; var gr := 0.0
+	for r in [12.0, 45.0, 110.0]:
+		for a in 6: var s := City.surface(p.x + cos(a * TAU / 6) * r, p.z + sin(a * TAU / 6) * r); sea += 0.055 * (45.0 / (r + 20.0)) * float(s == 0); gr += 0.04 * float(s == 4)
+	Sfx.level("sea", clampf(sea, 0.0, 0.5)); Sfx.level("city", 0.10 + 0.08 * (1.0 - sky.night)); Sfx.level("birds", clampf(0.04 + gr, 0.0, 0.3) * (1.0 - sky.night) * (1.0 - sky.rain)); Sfx.level("night", 0.12 * sky.night * (1.0 - sky.rain)); Sfx.level("rain", sky.rain * 0.55)
+var _sv := 0.0
+func travel_stats(dt: float) -> void:
+	if in_car:
+		var d := absf(car.speed) * dt; Profile.bump("dist", d); Profile.daily("drive", d)
+		if car.bumps != smooth_b: smooth_b = car.bumps; smooth_d = 0.0
+		smooth_d += d; if smooth_d > float(Profile.d.stats.get("smooth", 0.0)): Profile.d.stats["smooth"] = smooth_d
+	var p := player_pos(); var ar := City.area_name(p); if ar != area: area = ar; ui.area_card(ar)
+	if ar == "Galle Face" and sky.hour > 17.7 and sky.hour < 18.3: Profile.daily("sunset")
+	_sv += dt; if _sv > 12.0: _sv = 0.0; Profile.d.hour = sky.hour; Profile.check(); Profile.save()
+
+# ---------- shared sessions ----------
+func apply_world(w: Dictionary) -> void:
+	if not playing: return
+	var h := float(w.get("hour", 8.0)); if absf(wrapf(h - sky.hour, -12.0, 12.0)) > 0.06: sky.hour = fposmod(h, 24.0)
+	sky.rain_goal = clampf(float(w.get("rain", 0.0)), 0.0, 1.0); sky.cover_goal = clampf(float(w.get("cover", 0.4)), 0.0, 1.0)
+func network(dt: float) -> void:
+	if not Net.on: return
+	net_t -= dt; world_t -= dt; Net.ptt = pressed("talk")
+	if net_t <= 0.0:
+		net_t = 0.05; var p := player_pos(); var c := car.global_position; var em := ["", "wave", "ayubowan", "dance"].find(me.emote) if me.emote_t > 0.0 else 0
+		Net.send_state(PackedFloat32Array([p.x, p.z, car.rotation.y if in_car else body.rotation.y, me.speed, 1.0 if in_car else (2.0 if bench else 0.0), c.x, c.z, car.rotation.y, car.speed, car.steer, (1.0 if car.lights else 0.0) + (2.0 if car.horn else 0.0) + (4.0 if car.brake > 0.1 else 0.0), em]))
+	if Net.hosting and world_t <= 0.0: world_t = 2.0; Net.push_world({"hour": sky.hour, "rain": sky.rain_goal, "cover": sky.cover_goal, "event": {}})
+	for id in remotes: move_remote(id, dt)
+func sync_remotes() -> void:
+	for id in remotes.keys(): if not Net.players.has(id) or not playing: remotes[id].root.queue_free(); remotes.erase(id)
+	if not playing or not Net.on: return
+	for id in Net.players:
+		if id == Net.my_id(): continue
+		var i: Dictionary = Net.players[id]; var sig := JSON.stringify([i.look, i.veh, i.spec])
+		if remotes.has(id): if remotes[id].sig == sig: continue
+		if remotes.has(id): remotes[id].root.queue_free()
+		var root := Node3D.new(); add_child(root); var p := Person.new(); var lk := Profile.look(); lk.merge(i.look, true); p.look = Profile.resolve(lk); root.add_child(p); var v := Vehicle.new().setup(i.veh, i.spec); v.remote = true; root.add_child(v); v.global_position.y = -50.0
+		var t := Label3D.new(); t.text = i.name; t.font = Ui.F_BOLD; t.font_size = 44; t.pixel_size = 0.0045; t.outline_size = 12; t.outline_modulate = Color(0, 0.05, 0.15, 0.8); t.billboard = BaseMaterial3D.BILLBOARD_ENABLED; t.no_depth_test = true; t.fixed_size = false; root.add_child(t); remotes[id] = {"root": root, "p": p, "car": v, "tag": t, "inside": false, "sig": sig, "em": 0}
+func move_remote(id: int, dt: float) -> void:
+	var s := Net.sample(id); var r: Dictionary = remotes[id]
+	if s.is_empty(): r.root.visible = false; return
+	r.root.visible = true; var v: Vehicle = r.car; var p: Person = r.p; var inside := int(s[4]) == 1; v.global_position = Vector3(s[5], 0, s[6]); v.rotation.y = s[7]; v.speed = s[8]; v.steer = s[9]; var fl := int(s[10]); v.lights = fl & 1; v.horn = (fl & 2) != 0; v.brake = 1.0 if fl & 4 else 0.0
+	if inside != r.inside:
+		r.inside = inside
+		if inside: p.reparent(v.body, false); p.position = v.seat_pos(); p.rotation = Vector3.ZERO; v.board(p); create_tween().tween_property(p, "sit", 1.0, 0.5)
+		else: v.driver = null; p.reparent(r.root, false); create_tween().tween_property(p, "sit", 0.0, 0.5)
+	if not inside: p.global_position = Vector3(s[0], City.height(s[0], s[1]) + (0.5 if int(s[4]) == 2 else 0.0), s[1]); p.rotation = Vector3(0, s[2], 0); p.speed = s[3]; p.sit = move_toward(p.sit, 1.0 if int(s[4]) == 2 else 0.0, dt * 2.0)
+	if int(s[11]) != r.em: r.em = int(s[11]); if r.em > 0: p.play_emote(["", "wave", "ayubowan", "dance"][clampi(r.em, 0, 3)], 3.0)
+	r.tag.global_position = Vector3(s[0], (float(v.info.size[1]) + 0.7) if inside else 2.15, s[1]); r.tag.modulate = Color("00e5ff") if Net.is_talking(id) else Color.WHITE; p.talk = 1.0 if Net.is_talking(id) else 0.0
+func go_event(e: Dictionary) -> void:
+	if not playing or String(e.get("kind", "")) != "race": return
+	for t in Activities.TRIALS:
+		if t[0] == e.get("id", ""):
+			if not acts.cur.is_empty(): acts.cancel()
+			Net.results.clear(); ui.close_all(); ui.fade(func():
+				if bench: bench = false; me.sit = 0.0; body.process_mode = Node.PROCESS_MODE_INHERIT
+				var ids := Net.players.keys(); ids.sort(); var k := maxi(0, ids.find(Net.my_id())); var l := Roads.lane(City.ll(t[3][0][0], t[3][0][1]), 9.0); var b := Vector3(sin(l[1]), 0, cos(l[1])); place_car(l[0] + b * (k / 2) * 9.0 + Vector3(b.z, 0, -b.x) * (3.2 if k % 2 else 0.0), l[1])
+				if not in_car: sit_in()
+				smooth_yaw = l[1]; yaw = l[1]; acts.race("Group cruise: " + t[1], t[3], t[4], t[0], true); acts.cur.t = -6.0; acts.cur.par = 9999.0; hold = true)
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_APPLICATION_PAUSED: if playing: Profile.d.hour = sky.hour; Profile.save()
+	if w == NOTIFICATION_WM_GO_BACK_REQUEST and playing: ui.toggle_menu()

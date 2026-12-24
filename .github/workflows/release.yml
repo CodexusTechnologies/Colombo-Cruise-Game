@@ -1,0 +1,102 @@
+name: Build and release
+
+# Push a tag such as v1.0.1 to test the game, build every installer and publish a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT: 4.4.1
+
+jobs:
+  desktop_and_android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Install Godot, export templates and NSIS
+        run: |
+          curl -sSLo g.zip https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_linux.x86_64.zip
+          unzip -q g.zip && sudo mv Godot_v$GODOT-stable_linux.x86_64 /usr/local/bin/godot
+          curl -sSLo t.tpz https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_export_templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates && unzip -q t.tpz -d ~/.local/share/godot/export_templates
+          mv ~/.local/share/godot/export_templates/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          sudo apt-get update && sudo apt-get install -y nsis
+      - name: Android signing
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          keytool -genkeypair -keystore ~/debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "$KEY" ]; then
+            echo "$KEY" | base64 -d > ~/release.keystore
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/release.keystore" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=colombocruise" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$PASS" >> $GITHUB_ENV
+          else
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/debug.keystore" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey" >> $GITHUB_ENV
+            echo "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android" >> $GITHUB_ENV
+          fi
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/debug.keystore" > ~/.config/godot/editor_settings-4.4.tres
+      - name: Import and test
+        run: |
+          godot --headless --path game --import || true
+          godot --headless --path game --audio-driver Dummy --fixed-fps 60 res://tests/run_tests.tscn
+      - name: Export
+        run: |
+          mkdir -p build/windows build/macos build/linux build/android
+          godot --headless --path game --export-release Windows ../build/windows/ColomboCruise.exe
+          godot --headless --path game --export-release Linux ../build/linux/ColomboCruise.x86_64
+          godot --headless --path game --export-release Android ../build/android/ColomboCruise.apk
+          makensis -V2 -DVERSION=$(grep 'config/version' game/project.godot | cut -d'"' -f2) installers/windows.nsi
+          mkdir out && mv build/ColomboCruise_Windows_Setup.exe out/ && mv build/android/ColomboCruise.apk out/ColomboCruise_Android.apk
+          tar czf out/ColomboCruise_Linux.tar.gz -C build/linux ColomboCruise.x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: desktop_android, path: out }
+
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          curl -sSLo g.zip https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_macos.universal.zip
+          unzip -q g.zip && echo "GD=$PWD/Godot.app/Contents/MacOS/Godot" >> $GITHUB_ENV
+          curl -sSLo t.tpz https://github.com/godotengine/godot/releases/download/$GODOT-stable/Godot_v$GODOT-stable_export_templates.tpz
+          D="$HOME/Library/Application Support/Godot/export_templates"; mkdir -p "$D" && unzip -q t.tpz -d "$D" && mv "$D/templates" "$D/$GODOT.stable"
+      - name: Mac disk image
+        run: |
+          mkdir -p build/macos out && $GD --headless --path game --import || true
+          $GD --headless --path game --export-release macOS ../build/macos/ColomboCruise.zip
+          cp build/macos/ColomboCruise.zip out/ColomboCruise_Mac.zip
+          mkdir dmg && ditto -x -k build/macos/ColomboCruise.zip dmg && ln -s /Applications dmg/Applications
+          hdiutil create -volname "Colombo Cruise" -srcfolder dmg -ov -format UDZO out/ColomboCruise_Mac.dmg
+      - name: iPhone and iPad package, unsigned
+        continue-on-error: true
+        run: |
+          mkdir -p build/ios && $GD --headless --path game --export-release iOS ../build/ios/ColomboCruise.ipa || true
+          cd build/ios
+          xcodebuild -project ColomboCruise.xcodeproj -scheme ColomboCruise -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -20
+          mkdir Payload && cp -R dd/Build/Products/Release-iphoneos/*.app Payload/ && zip -qr ../../out/ColomboCruise_iOS_unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: apple, path: out }
+
+  publish:
+    needs: [desktop_and_android, apple]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all, merge-multiple: true }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "Colombo Cruise $GITHUB_REF_NAME" --notes "Download the file for your device. The README explains how to install it." all/* \
+          || gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber all/*

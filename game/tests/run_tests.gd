@@ -1,0 +1,66 @@
+extends Node
+## Automated checks. Run with: godot --headless --path game res://tests/run_tests.tscn
+var ok := 0
+var bad := 0
+var m
+func t(name: String, cond: bool) -> void:
+	if cond: ok += 1
+	else: bad += 1; print("FAIL  ", name)
+func frames(n: int) -> void: for i in n: await get_tree().physics_frame
+func _ready() -> void:
+	Profile.file = "user://test_profile.json"; Profile.d = Profile.fresh(); Profile.roll_daily(); Profile.d.first = false
+	economy(); m = load("res://scenes/main.tscn").instantiate(); add_child(m)
+	while not m.acts or m.acts.marks.size() < 20: await get_tree().process_frame
+	world(); m.start_game(); m.traffic.set_process(false); m.traffic.clear(); m.city.stream(true); await frames(5); await play()
+	print("%d passed, %d failed" % [ok, bad]); get_tree().quit(1 if bad else 0)
+func economy() -> void:
+	var p := Profile; p.d.done = ["home_1", "garage_5"]; t("start money", p.d.money == p.START); t("no duplicate vehicle", p.buy("vehicle", "mynah") != ""); t("level lock", p.buy("vehicle", "comet").begins_with("Unlocks")); t("unknown item", p.buy("vehicle", "nothing") != "" and p.buy("nothing", "x") != "")
+	p.d.xp = 999999; t("too expensive", p.buy("vehicle", "comet").begins_with("You need")); t("money untouched", p.d.money == p.START); p.d.money = 8000; t("exact price works", p.buy("home", "pettah_room") == "" and p.d.money == 0); t("second home purchase refused", p.buy("home", "pettah_room") != "" and p.d.homes.count("pettah_room") == 1); t("never negative", p.buy("cloth", "cap") != "" and p.d.money >= 0)
+	p.d.money = 100000; t("buy tuk", p.buy("vehicle", "punchi_tuk") == "" and p.d.money == 94000); t("restyle price", p.style_price("mynah", {"paint": "0b0c0f", "finish": 2, "rim": "b08a3e"}) == 3500); t("restyle", p.restyle("mynah", {"paint": "0b0c0f", "finish": 2, "rim": "b08a3e"}) == "" and p.d.money == 90500); t("restyle same refused", p.restyle("mynah", {"paint": "0b0c0f", "finish": 2, "rim": "b08a3e"}) != ""); t("restyle not owned", p.restyle("comet", {"paint": "0b0c0f", "finish": 0, "rim": "9ea3aa"}) != "")
+	t("negative earnings refused", p.earn(-50, 0) == 0); var b: int = p.d.money; t("home bonus", p.earn(1000, 0) == 1020 and p.d.money == b + 1020); p.save(); var keep: Dictionary = p.d.duplicate(true); p.load_save(); t("save and load", int(p.d.money) == int(keep.money) and p.d.vehicles.size() == 2 and p.d.homes.size() == 1); t("levels rise", Catalog.level_for(0) == 1 and Catalog.level_for(Catalog.xp_for(10)) == 10)
+	for k in Catalog.VEHICLES: t("model " + k, ResourceLoader.exists("res://assets/models/vehicles/%s.glb" % k) and Vehicle.meta().has(k))
+	p.d.money = 5000; p.d.xp = 40000; p.d.current = "mynah"; p.d.home = ""
+	var e := Net.enc(0.5); t("voice codec", absf(Net.dec(e) - 0.5) < 0.03 and absf(Net.dec(Net.enc(-0.02)) + 0.02) < 0.003); t("chat clean", Net.clean("  a\nb  ", 10) == "a b")
+func world() -> void:
+	for l in City.meta.landmarks: var g := City.ll(l.lat, l.lon); t("landmark place " + l.id, Vector2(g.x - l.x, g.z - l.z).length() < 1.0)
+	t("sea in the west", City.surface(-2600, 1500) == 0); var a: Dictionary = Activities.landmark("lotus_tower"); var r := Roads.route(Vector2(-1000, -600), Vector2(a.x, a.z)); t("route exists", r.size() > 5 and Roads.length(r) > 1000.0 and Roads.length(r) < 6000.0)
+	for k in m.acts.marks: t("mark on land " + k.id, City.surface(k.pos.x, k.pos.z) > 0)
+	var on := 0; for l in City.meta.landmarks: if Roads.nearest(Vector2(l.x, l.z)).d < 230.0: on += 1
+	t("landmarks reachable by road", on == City.meta.landmarks.size())
+func press(a: String, v: bool) -> void:
+	if v: Input.action_press(a)
+	else: Input.action_release(a)
+func auto_drive(target: Vector3, secs: float) -> bool:   ## follows the route like a careful player
+	var T := 0.0; var pts: PackedVector2Array = Roads.route(m.xz(m.car.global_position), m.xz(target)); var i := 1
+	while T < secs and not m.acts.cur.is_empty():
+		var p: Vector2 = m.xz(m.car.global_position); while i < pts.size() - 1 and p.distance_to(pts[i]) < 9.0 + m.car.speed * 0.35: i += 1
+		var to := pts[i] - p; var err := wrapf(atan2(-to.x, -to.y) - m.car.rotation.y, -PI, PI); m.touch_move = Vector2(clampf(-err * 1.8, -1, 1), 0.0) + Vector2(0.0001, 0); var end := p.distance_to(m.xz(target)); var want: float = clampf(18.0 * (1.0 - absf(err)), 3.5, 18.0); want = minf(want, 1.5 + end * 0.28)
+		press("gas", m.car.speed < want and end > 3.5); press("rev", m.car.speed > want + 1.5 or end <= 3.5 and m.car.speed > 0.4); T += 1.0 / 60.0; await get_tree().physics_frame
+		if end < 4.5 and m.car.speed < 0.5: break
+	press("gas", false); press("rev", false); m.touch_move = Vector2.ZERO; return true
+func play() -> void:
+	Engine.time_scale = 1.0
+	t("on foot at start", not m.in_car and m.car != null); var p0: Vector3 = m.body.global_position; press("up", true); await frames(60); press("up", false); t("walking moves the player", m.body.global_position.distance_to(p0) > 0.8)
+	m.body.global_position = m.car.exit_pos(); m.get_in(); while m.busy: await get_tree().process_frame
+	t("got in", m.in_car and m.car.driver == m.me and m.me.sit == 1.0); var c0: Vector3 = m.car.global_position; press("gas", true); await frames(180); press("gas", false); t("car accelerates", m.car.speed > 6.0 and m.car.global_position.distance_to(c0) > 8.0); press("brake", true); await frames(150); press("brake", false); t("car stops", absf(m.car.speed) < 1.0); m.car.speed = 0.0
+	m.get_out(); while m.busy: await get_tree().process_frame
+	t("got out", not m.in_car and m.me.get_parent() == m.body); m.sit_in()
+	for id in ["trial", "tour", "park"]:
+		for k in m.acts.marks: if k.kind == id: t("starts " + id, m.acts.begin(k) == "" and not m.acts.cur.is_empty()); break
+		await frames(3); t("only one activity", m.acts.begin(m.acts.marks[0]) != ""); m.acts.cancel(); m.hold = false; t("cancel " + id, m.acts.cur.is_empty())
+	# finish a real time challenge
+	for k in m.acts.marks: if k.id == "galle_sprint": m.spawn_at(k.pos); m.sit_in(); m.city.focus = m.car.global_position; m.city.stream(true); m.acts.begin(k)
+	var money: int = Profile.d.money; var cp: Vector2 = m.acts.cur.cp[-1]; await auto_drive(Vector3(cp.x, 0, cp.y), 220.0); t("time challenge finished and paid", Profile.d.money > money and Profile.stat("trials") == 1.0); m.acts.cancel()
+	# parking
+	for k in m.acts.marks: if k.id == "park_museum": m.spawn_at(k.pos); m.sit_in(); m.acts.begin(k)
+	money = Profile.d.money; m.car.global_position = m.acts.cur.pos; m.car.rotation.y = m.acts.cur.yaw; m.car.speed = 0.0; await frames(130); t("parking paid", Profile.stat("parks") == 1.0 and Profile.d.money > money)
+	# passenger ride
+	var r: String = m.acts.ride(); t("ride starts", r == ""); 
+	if r == "": money = Profile.d.money; m.car.global_position = m.acts.cur.pos; m.car.speed = 0; await frames(5); t("picked up", m.acts.cur.get("stage", 0) == 1); m.car.global_position = m.acts.cur.drop; await frames(5); t("ride paid", Profile.stat("rides") == 1.0 and Profile.d.money > money)
+	# discovery and photo
+	Profile.d.found = []; m.leave_now(); m.body.global_position = City.ll(6.9155, 79.8632); await frames(5); t("discovery", Profile.d.found.has("town_hall")); money = Profile.d.money; var th: Dictionary = Activities.landmark("town_hall"); m.photo = true; m.set_process(false); m.cam.fov = 60; m.cam.look_at_from_position(Vector3(th.x, 1.7, th.z + 95.0), Vector3(th.x, 15, th.z)); m.acts.photo(m.cam); t("photo paid", Profile.d.money > money); m.photo = false; m.set_process(true)
+	m.sky.hour = 12.0; m.sky.update(0.0); t("day", m.sky.night < 0.05 and m.sky.sun.visible); m.sky.hour = 23.0; m.sky.update(0.0); t("night", m.sky.night > 0.95 and not m.sky.sun.visible)
+	for id in Catalog.VEHICLES: Profile.d.vehicles[id] = {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}; m.use_vehicle(id); m.sit_in(); press("gas", true); await frames(50); press("gas", false); t("drives " + id, m.car.id == id and m.car.speed > 1.2); m.car.speed = 0.0; m.leave_now()
+	m.traffic.set_process(true); await frames(420); t("traffic appears", m.traffic.cars.size() > 4); t("people appear", m.traffic.folk.size() > 3); var mv := 0; for a in m.traffic.cars: if a.v.speed > 1.0: mv += 1
+	t("traffic moves", mv >= 2); for s in ["menu_map", "menu_journal", "menu_garage", "menu_look", "menu_homes", "menu_multi", "menu_settings", "menu_help", "menu_credits", "shop_vehicle_center", "shop_property_center", "shop_clothing_center", "shop_customization_center", "home_pettah_room", "welcome"]: m.ui.open(s); await frames(2); t("screen " + s, m.ui.scr != null and m.ui.scr.get_child_count() > 1)
+	m.ui.close_all()
