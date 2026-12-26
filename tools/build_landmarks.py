@@ -4,11 +4,12 @@ from meshlib import Mesh, write_glb
 OUT = os.path.join(os.path.dirname(__file__), "..", "game", "assets", "models", "landmarks"); os.makedirs(OUT, exist_ok=True)
 sin, cos, pi = math.sin, math.cos, math.pi
 LM = {}
+from holy import HOLY   # temples, mosques, churches and kovils
 def flag(m, x, z, h=11, mat="flag_gold"):
-    m.cyl("stone", x, 0, z, .5, .5, 12); m.cyl("chrome", x, .5, z, .07, h, 8, .05); m.dome("gold", x, h+.5, z, .13, n=8, m=4)
-    for i in range(6):
-        f = lambda k: (x+.08+k*.36, .16*sin(k*1.1)); a, b = f(i), f(i+1); g = ("flag_green" if i < 1 else "flag_orange" if i < 2 else "flag_red")
-        m.quad(g, (a[0],h-1.1,z+a[1]),(b[0],h-1.1,z+b[1]),(b[0],h+.2,z+b[1]),(a[0],h+.2,z+a[1])); m.quad(g, (b[0],h-1.1,z+b[1]),(a[0],h-1.1,z+a[1]),(a[0],h+.2,z+a[1]),(b[0],h+.2,z+b[1]))
+    m.cyl("stone", x, 0, z, .5, .5, 12); m.cyl("chrome", x, .5, z, .09, h, 8, .06); m.dome("gold", x, h+.5, z, .13, n=8, m=4)
+    for i in range(10):   # one real flag picture across a waving sheet, 2.4 by 1.2 metres
+        f = lambda k: (x+.07+k*.24, .13*sin(k*.75)*min(1, k/3)); a, b = f(i), f(i+1); u0, u1 = i/10, (i+1)/10; t = h+.34
+        m.quad("flag_lk", (a[0],t-1.2,z+a[1]),(b[0],t-1.2,z+b[1]),(b[0],t,z+b[1]),(a[0],t,z+a[1]), uv=[(u0,1),(u1,1),(u1,0),(u0,0)]); m.quad("flag_lk", (b[0],t-1.2,z+b[1]),(a[0],t-1.2,z+a[1]),(a[0],t,z+a[1]),(b[0],t,z+b[1]), uv=[(u1,1),(u0,1),(u0,0),(u1,0)])
 def bed(m, x, z, w, d):   # clipped hedge around flowers
     m.box("stone", x, 0, z, w+.5, .28, d+.5); m.box("hedge", x, .2, z, w, .55, d)
     for i in range(int(w/.8)):
@@ -122,7 +123,7 @@ def old_parliament(m):
     for x in np.linspace(-11, 11, 7): m.box("bronze", x, 20, 18.86, 2.3, 3.4, .16); m.box("sandstone", x+1.85, 19.6, 18.95, .7, 4.3, .3) if x < 10 else None
     for x in np.linspace(-39, 39, 40): m.box("sandstone", x, 18.05, 16.6, .7, .5, .7)
     for x in (-5, 0, 5): m.box("wood", x, 3.4, 10.2, 2.6, 6, .2); m.box("sandstone", x, 9.4, 10.3, 3.6, .6, .5)
-    m.cyl("chrome", 0, 25.1, 9, .1, 11, 8); [m.quad(g, (.1+a,33.6,9),(.1+b,33.6,9),(.1+b,35.9,9),(.1+a,35.9,9)) or m.quad(g, (.1+b,33.6,9),(.1+a,33.6,9),(.1+a,35.9,9),(.1+b,35.9,9)) for a, b, g in ((0,.6,"flag_green"),(.6,1.2,"flag_orange"),(1.2,4,"flag_red"))]
+    with m.push(0, 25.1, 9): flag(m, 0, 0, 11)
     for sx in (-1, 1): bed(m, sx*30, 23.5, 16, 3); flag(m, sx*24, 27, 9)
 @lm
 def fort_station(m):
@@ -141,43 +142,6 @@ def fort_station(m):
     m.box("dark", 0, 10, 11.4, .12, 1.1, .05); m.box("dark", .38, 9.95, 11.4, .8, .12, .05)
     for k in range(3): m.gable("roof_metal", 0, 7.5, -16-k*12, 118, 11, 2.2, "trim"); [m.cyl("metal", x, 0, -10.5-k*12, .18, 7.5, 8) for x in range(-56, 57, 8)]
 
-@lm
-def red_mosque(m):
-    # brick courses in red and white, pointed windows, spiral columns and pomegranate domes
-    def st(x, z, w, d, y, h, c=.42):
-        for i in range(int(round(h/c))): m.box("brick_red" if i % 2 else "white", x, y+i*c, z, w, c, d)
-    def spiral(x, z, r_, y, h, turns=3):
-        n, k = 16, int(h/.28)
-        for i in range(k):
-            for j in range(n):
-                a0, a1 = 2*pi*j/n, 2*pi*(j+1)/n; y0, y1 = y+h*i/k, y+h*(i+1)/k; t = 2*pi*turns*i/k; mt = "brick_red" if int((j/n*4+turns*4*i/k)) % 2 else "white"
-                m.quad(mt, (x+sin(a0)*r_,y0,z+cos(a0)*r_),(x+sin(a1)*r_,y0,z+cos(a1)*r_),(x+sin(a1)*r_,y1,z+cos(a1)*r_),(x+sin(a0)*r_,y1,z+cos(a0)*r_))
-    def pom(x, y, z, r_, spike=1.0):   # pomegranate dome with its crown
-        m.lathe("white", [(r_*.92,y-.35),(r_*1.05,y-.2),(r_*.95,y)], 20, cx=x, cz=z); m.dome("brick_red", x, y, z, r_, r_*1.25, 22, 10, .3)
-        for i in range(8): a = i*pi/4; m.lathe("white", [(.09*r_+.03,0+y+r_*.2),(.05*r_+.02,y+r_*.95)], 5, cx=x+sin(a)*r_*1.03, cz=z+cos(a)*r_*1.03) if r_ > 2 else None
-        yy = y+r_*1.55; m.lathe("gold", [(.05*r_+.05,yy),(.14*r_+.05,yy+.25*spike),(.04,yy+.55*spike),(.1,yy+.8*spike),(0,yy+1.5*spike)], 8, cx=x, cz=z)
-    m.box("stone", 0, 0, 0, 25.4, .4, 29.4); st(0, 0, 24, 28, .4, 13.8); m.box("white", 0, 14.2, 0, 25, .5, 29, top="roof", bottom=True)
-    # crenellated parapet
-    for x in np.linspace(-11.6, 11.6, 25): [m.lathe("white", [(.3,14.7),(.34,15.2),(0,15.8)], 6, cx=x, cz=z) for z in (13.9, -13.9)]
-    for z in np.linspace(-12.6, 12.6, 25): [m.lathe("white", [(.3,14.7),(.34,15.2),(0,15.8)], 6, cx=x, cz=z) for x in (11.9, -11.9)]
-    def window(x, y, z, w, h, ry=0):
-        with m.push(x, y, z, ry): pointed(m, "white", 0, -.25, 0, w+.7, h+.75, .10); pointed(m, "dark", 0, 0, 0, w, h, .14); m.box("wood", 0, 0, .15, .1, h*.8, .04); m.box("brick_red", 0, -.55, .15, w+.9, .25, .4)
-    for y in (1.6, 6, 10):
-        for x in (-9.9,-7.2,7.2,9.9): window(x, y, 14, 1.35, 2.9)
-        for z in np.linspace(-10.5, 10.5, 7): window(12, y, z, 1.35, 2.9, 90); window(-12, y, z, 1.35, 2.9, -90)
-    # corner and front minarets
-    for x, z, H in ((-12,14,18.5),(12,14,18.5),(-12,-14,18.5),(12,-14,18.5),(-5,15.4,22.5),(5,15.4,22.5)):
-        spiral(x, z, 1.25, 0, H, 4); m.lathe("white", [(1.25,H),(1.8,H+.4),(1.8,H+.75),(1.2,H+.75)], 14, cx=x, cz=z)
-        for a in np.linspace(0, 2*pi, 7)[:-1]: spiral(x+sin(a)*1.05, z+cos(a)*1.05, .15, H+.75, 2, 2)
-        m.lathe("white", [(1.3,H+2.75),(1.55,H+3),(1.2,H+3.2)], 14, cx=x, cz=z); pom(x, H+3.4, z, 1.35)
-    for x in np.linspace(-9.4, 9.4, 4):
-        for z in (13.4, -13.4): spiral(x, z, .5, 14.7, 2.4, 2); pom(x, 17.3, z, .72, .7)
-    for x, z, q in ((0,6.5,3.9),(-7.4,-2,2.8),(7.4,-2,2.8),(0,-8,3.1)):
-        m.cyl("white", x, 14.7, z, q*1.0, 2.2, 24); [window(x+sin(a)*q, 15.1, z+cos(a)*q, .5, 1.3, math.degrees(a)) for a in np.linspace(0, 2*pi, 11)[:-1]]; pom(x, 17.2, z, q)
-    # entrance tower with the clock
-    st(0, 14.8, 8.6, 3, .4, 18); m.box("white", 0, 18.4, 14.8, 9.2, .5, 3.6, bottom=True); pom(0, 19.2, 14.8, 1.7); window(0, .5, 16.3, 3.4, 6.2); [window(x, 8.2, 16.3, 1.2, 2.8) for x in (-2, 0, 2)]
-    with m.push(0, 15, 16.3, 0, 90): m.cyl("clock_face", 0, 0, 0, 1.35, .14, 28); m.lathe("dark", [(1.35,0),(1.6,.12),(1.35,.22)], 28)
-    m.box("dark", 0, 15, 16.48, .1, 1.0, .04); m.box("dark", .36, 14.95, 16.48, .75, .1, .04)
 @lm
 def clock_tower(m):
     m.box("stone", 0, 0, 0, 10, .8, 10); m.box("cream", 0, .8, 0, 6.6, 6, 6.6); m.box("white", 0, 6.8, 0, 7.2, .5, 7.2); m.box("cream", 0, 7.3, 0, 5.6, 11, 5.6); m.box("white", 0, 18.3, 0, 6.6, .7, 6.6); m.box("cream", 0, 19, 0, 5.2, 4.4, 5.2)
@@ -246,44 +210,147 @@ def altair(m):
         y = 14+i*3.42; x = -27+27.6*(i/n); m.box("f_res", x, y, 0, 21.4, 3.2, 26); m.box("white", x, y+3.16, 0, 22.8, .28, 27.8)
     for sz in (-1, 1): m.quad("white", (-38.2,14,sz*13.6),(-37.2,14,sz*13.6),(-10,14+n*3.42,sz*13.6),(-11,14+n*3.42,sz*13.6)); m.quad("white", (-37.2,14,sz*13.6),(-38.2,14,sz*13.6),(-11,14+n*3.42,sz*13.6),(-10,14+n*3.42,sz*13.6))
     m.box("white", .6, 14+n*3.42, 0, 23, 2, 28)
-@lm
-def seema_malaka(m):
-    m.box("concrete", 0, -.6, 0, 60, 1.1, 32)
-    for x, w, d, h in ((0,20,20,5.2),(-21,12,14,4.2),(21,12,14,4.2)):
-        m.box("stone", x, .5, 0, w, .5, d); m.columns("wood", [(x+sx*(w/2-1.2), z) for sx in (-1,1) for z in np.linspace(-d/2+1.2, d/2-1.2, 5)] + [(x+q, sz*(d/2-1.2)) for sz in (-1,1) for q in np.linspace(-w/4, w/4, 3)], 1, h-1, .2, 8, False)
-        m.hip("tile_blue", x, h, 0, w, d, 2.6, max(1, w-d), 1.6); m.hip("tile_blue", x, h+2.2, 0, w*.55, d*.55, 3, .5, .8); m.cyl("gold", x, h+5, 0, .22, 1.6, 8, .03)
-    for x in np.linspace(-28, 28, 15):
-        with m.push(x, .5, 15): buddha(m, .8)
-    m.box("concrete", 0, -.4, 21, 3.4, .8, 12)
-def buddha(m, s, mat="gold"):
-    with m.push(sc=s):
-        m.lathe("stone", [(1.1,0),(1.1,.35),(.95,.5)], 14); m.lathe(mat, [(1.0,.5),(1.05,.7),(.8,.92),(.5,1.0)], 16, lambda a, t: 1+.18*abs(sin(a))); m.lathe(mat, [(.5,.95),(.46,1.3),(.55,1.75),(.42,2.0),(.16,2.1),(.15,2.2)], 14, lambda a, t: 1-.25*abs(cos(a))); m.lathe(mat, [(.15,2.15),(.26,2.3),(.28,2.5),(.22,2.7),(.12,2.8),(.09,2.92),(0,3.0)], 14)
-@lm
-def gangaramaya(m):
-    m.box("stone", 0, 0, 0, 44, .5, 44); m.lathe("white", [(9,.5),(9,1.3),(8.4,1.3),(8.4,2),(7.8,2),(7.8,2.7)], 48, cx=-10, cz=-9); m.dome("dome_white", -10, 2.7, -9, 7.2, 7.4, 48, 14); m.box("white", -10, 9.9, -9, 3, 1.8, 3); m.lathe("gold", [(1.2,11.7),(.8,13.5),(.5,15.5),(.2,17.5),(0,18.6)], 16, cx=-10, cz=-9)
-    m.box("cream", 11, .5, -6, 18, 7, 24); m.hip("roof_tile", 11, 7.5, -6, 18, 24, 3.2, 2, 1.4); m.box("cream", 11, 9.2, -6, 9, 2.6, 14); m.hip("roof_tile", 11, 11.8, -6, 9, 14, 3, 1, 1.2)
-    m.columns("wood", [(1.4, z) for z in np.linspace(-17, 5, 7)], .5, 6.6, .28, 10)
-    with m.push(-10, .5, 9): buddha(m, 2.1)
-    m.box("wood", 0, 0, 22, 9, .3, 1); [m.box("cream", x, 0, 22, 1.4, 6, 1.4) for x in (-4.6,4.6)]; m.box("cream", 0, 5, 22, 10.6, 1, 1.2); m.hip("roof_tile", 0, 6, 22, 10.6, 2.6, 1.8, 6)
-    for a in np.linspace(0, 2*pi, 9)[:-1]:
-        with m.push(-10+sin(a)*12.5, .5, -9+cos(a)*12.5, math.degrees(a)): buddha(m, .55)
+def bar(m, mat, a, b, r=.08):
+    a, b = np.array(a, float), np.array(b, float); d = b-a; l = np.linalg.norm(d); d /= l; u = np.cross(d, [0,1,0] if abs(d[1]) < .9 else [1,0,0]); u /= np.linalg.norm(u); v = np.cross(d, u); q = [r*(cos(t)*u+sin(t)*v) for t in (pi/4,3*pi/4,5*pi/4,7*pi/4)]
+    for k in range(4): m.quad(mat, tuple(a+q[k]), tuple(a+q[(k+1)%4]), tuple(b+q[(k+1)%4]), tuple(b+q[k]))
 @lm
 def nelum_pokuna(m):
-    # lotus pond theatre: tiers of eight petals stepping inwards, standing in water
-    m.lathe("stone", [(38,0),(38,.5),(36.6,.5),(36.6,.2)], 72); m.lathe("water", [(37,.3),(0,.3)], 72); m.box("pave_light", 0, 0, 33, 12, .55, 13)
-    m.lathe("glass", [(21,.3),(21,17.5)], 72); 
-    lob = lambda a: abs(cos(4*a))**.55
-    def R(r0, a): return r0*(.80+.20*lob(a))
-    n = 160
-    for k, (r0, y, t) in enumerate(((34,3.6,1.1),(31.6,7.0,1.1),(29.2,10.4,1.1),(26.6,13.8,1.1),(24,17.2,1.3))):
-        off = 0
-        for j in range(n):
-            a0, a1 = 2*pi*j/n, 2*pi*(j+1)/n; p = lambda a, q, yy: (sin(a)*R(r0, a)*q, yy, cos(a)*R(r0, a)*q)
-            m.quad("petal_white", p(a0,1,y), p(a1,1,y), p(a1,1.025,y+t), p(a0,1.025,y+t)); m.quad("petal_white", p(a0,1.025,y+t), p(a1,1.025,y+t), p(a1,.6,y+t+.5), p(a0,.6,y+t+.5)); m.quad("petal_white", p(a1,1,y), p(a0,1,y), p(a0,.62,y-.2), p(a1,.62,y-.2))
+    # eight flaring petals of blue glass on a steel net, terracotta louvres round the lower half and a white hall inside
+    def S(k, u, t, out=0): a = k*pi/4+u*pi/8; r = 22.5+12.2*t**.86; r *= 1+.105*(1-u*u)-.03; r += out; y = 1.6+t*(23.2+3.0*(1-u*u)); return (sin(a)*r, y, cos(a)*r)
+    m.lathe("pave_light", [(37,0),(37,.5),(35.6,.55),(0,.55)], 72); m.lathe("stone", [(27,.5),(26.4,1.6),(0,1.6)], 64)
+    m.lathe("white", [(17.5,1.6),(17.5,20),(18.4,20.2),(18.4,21.2),(16.5,21.4),(15.5,24.2),(9,25.6),(0,26)], 56); m.lathe("f_res", [(19.4,1.6),(19.4,16.6)], 56); m.lathe("white", [(17.5,16.6),(20.2,16.6),(20.2,17.3),(17.5,17.5)], 56)
+    nu, nt = 12, 12
+    for k in range(8):
+        for i in range(nu):
+            for j in range(nt):
+                q = [S(k, -1+2*(i+e)/nu, (j+f)/nt) for e, f in ((0,0),(1,0),(1,1),(0,1))]
+                if k == 0 and j < 3 and 3 <= i < 9: continue   # main entrance
+                m.quad("glass_petal", *q); m.quad("glass_petal", *q[::-1])
+        for i in range(nu+1):
+            u = -1+2*i/nu; big = i in (0, 6, 12); P = [S(k, u, t, -.10) for t in np.linspace(0 if not (k == 0 and 3 < i < 9) else .25, 1, 9)]
+            for a, b in zip(P, P[1:]): bar(m, "petal_steel", a, b, .17 if big else .065)
+        for j in range(nt*2+1):
+            t = j/(nt*2); P = [S(k, u, t, -.05) for u in np.linspace(-1, 1, nu+1)]
+            for i, (a, b) in enumerate(zip(P, P[1:])):
+                if not (k == 0 and t < .25 and 3 <= i < 9): bar(m, "petal_steel", a, b, .15 if j in (0, 16, 24) else .045)
+        for j in range(26):   # terracotta louvres thin out towards the top
+            t = .012+j*.0205+max(0, j-17)**1.6*.004
+            if t > .66: break
+            for i in range(nu):
+                if k == 0 and t < .26 and 3 <= i < 9: continue
+                a, b = S(k, -1+2*i/nu, t, .16), S(k, -1+2*(i+1)/nu, t, .16); h = .34 if j < 18 else .16; c, d = (b[0]*1.004,b[1]+h,b[2]*1.004), (a[0]*1.004,a[1]+h,a[2]*1.004); m.quad("terracotta", a, b, c, d); m.quad("terracotta", b, a, d, c)
+        a = (k+.5)*pi/4   # slanted steel struts that carry the net
+        for s_ in (-.30, .30): bar(m, "petal_steel", (sin(a)*20, 17.2, cos(a)*20), (sin(a+s_)*31.6, 21.5, cos(a+s_)*31.6), .16)
+    for ry, w_, z0 in ((0, 13, 23), (90, 9, 22), (-90, 9, 22), (180, 9, 22)):   # leaf canopies on tree columns
+        with m.push(0, 0, 0, ry):
+            G = [[(u*w_*max(.0, 1-(v*2-1)**6*(v > .5))**.5*(.72+.28*sin(pi*min(1, v*.9))), 6.4+1.7*v**2+.9*(1-u*u), z0+v*15) for u in np.linspace(-1, 1, 15)] for v in np.linspace(0, 1, 11)]
+            for A, B in zip(G, G[1:]):
+                for i in range(14): q = [A[i], B[i], B[i+1], A[i+1]]; m.quad("white", *q); m.quad("canopy_net", *[(p[0], p[1]-.35, p[2]) for p in q[::-1]])
+            for sx in (-1, 1): [bar(m, "petal_steel", (sx*w_*.42, .5, z0+8.5), (sx*w_*.42+dx, 7.0, z0+8.5+dz), .15) for dx, dz in ((-2.4,-2.6),(2.4,-2.6),(-2.4,2.6),(2.4,2.6),(0,0))]
+    m.stairs("stone", 0, .1, 27, 17, 1.5, 6, 8); m.box("glass", 0, 1.6, 19.6, 12, 5.2, .3); [m.box("petal_steel", x, 1.6, 19.8, .14, 5.2, .14) for x in np.linspace(-6, 6, 7)]
+    for sx in (-1, 1): m.box("terracotta", sx*31, .3, 9, 9, 5.6, .8); m.box("water", sx*15, .56, 31.5, 9, .03, 5); flag(m, sx*9, 36.5, 10); bed(m, sx*24, 32, 6, 2)
+@lm
+def york_arcade(m):
+    # the red and white commercial palace of York Street, 1906
+    W, D = 58, 30
+    m.box("stone", 0, 0, 0, W+2, .35, D+2); m.box("f_red", 0, .35, 0, W, 19, D, top="roof")
+    for y, h, o in ((5.6,.5,1.0),(6.6,.25,.5),(10.6,.28,.5),(11.4,.25,.5),(15.6,.28,.5),(19.2,.8,1.6),(20,.4,1.0)): m.box("white", 0, y, 0, W+o, h, D+o, top="roof", bottom=True)
+    for ry, L_, o in ((0,W,D/2),(90,D,W/2),(-90,D,W/2),(180,W,D/2)):
+        with m.push(0, 0, 0, ry): 
+            n = int(L_/4.6); m.arcade("white", -L_/2, L_/2, .35, o+3.0, 5.2, n, .8); m.box("white", 0, 5.9, o+1.5, L_+.6, .3, 3.4, bottom=True); m.box("brick_red", 0, 6.2, o+2.85, L_, .85, .3); m.box("white", 0, 7.05, o+2.85, L_+.3, .16, .5)
+            for i in range(n+1): x = -L_/2+L_*i/n; m.box("white", x, 6.2, o+.12, .55, 13, .28)
+            for g in ((-L_/3, 0, L_/3) if L_ > 40 else (0,)):   # curved gables
+                P = [(-3.6,0),(-3.6,1.1),(-2.9,1.5),(-2.5,2.6),(-1.5,3.1),(-1.2,4.2),(0,4.9),(1.2,4.2),(1.5,3.1),(2.5,2.6),(2.9,1.5),(3.6,1.1),(3.6,0)]
+                for z, mt in ((o+.25, "brick_red"),): [m.tri(mt, (g,20.4,z), (g+b[0],20.4+b[1],z), (g+a[0],20.4+a[1],z)) or m.tri(mt, (g,20.4,z), (g+a[0],20.4+a[1],z), (g+b[0],20.4+b[1],z)) for a, b in zip(P, P[1:])]
+                [bar(m, "white", (g+a[0],20.4+a[1],o+.25), (g+b[0],20.4+b[1],o+.25), .17) for a, b in zip(P, P[1:])]
+                with m.push(g, 22.4, o+.32, 0, 90): m.lathe("white", [(1.0,-.02),(1.0,.12),(.72,.12)], 24); m.cyl("dark", 0, 0, 0, .74, .06, 24)
+    for sx in (-1, 1): m.box("f_red", sx*(W/2-3), 19.4, D/2-3, 6.6, 5, 6.6, top="roof"); m.box("white", sx*(W/2-3), 24.4, D/2-3, 7.4, .5, 7.4, top="roof", bottom=True); m.dome("roof_metal", sx*(W/2-3), 24.9, D/2-3, 3.1, 3.6, 28, 10); m.cyl("gold", sx*(W/2-3), 28.4, D/2-3, .1, 1.8, 8)
+@lm
+def harbour_light(m):
+    # the 1952 harbour lighthouse on its 12 metre base with four lions
+    m.box("stone", 0, 0, 0, 20, .8, 20); m.stairs("stone", 0, .8, 9, 5, 2, 3, 6)
+    for k, (w, y, h) in enumerate(((15,.8,2.2),(13,3,9))): m.box("concrete", 0, y, 0, w, h, w, top="pave_light")
+    for sx in (-1, 1): [m.box("dark", sx*3, y, 6.52, 1.1, 1.8, .06) for y in (4.2, 8)]
+    m.box("wood", 0, 3, 6.53, 1.8, 3, .1); m.box("white", 0, 11.6, 0, 14, .5, 14, top="pave_light", bottom=True)
+    for ry in range(0, 360, 90):
+        with m.push(0, 0, 0, ry): 
+            for x in np.linspace(-6.4, 6.4, 9): m.box("white", x, 12.1, 6.6, .16, 1.0, .16)
+            m.box("white", 0, 13.0, 6.6, 13.4, .14, .2)
+        with m.push(sin(math.radians(ry+45))*7.6, 3, cos(math.radians(ry+45))*7.6, ry+45): sitlion(m)
+    m.lathe("concrete", [(2.7,12.1),(2.5,12.8),(1.95,24.5),(2.5,25),(2.9,25.6),(2.9,25.9),(1.5,25.9)], 40)
+    for i in range(10):   # sea side painted in black and white squares
         for j in range(8):
-            a = 2*pi*j/8; q = R(r0, a)*.93; m.cyl("petal_white", sin(a)*q, max(.3, y-3.4), cos(a)*q, .42, 3.5, 12) if k else m.cyl("petal_white", sin(a)*q, 0, cos(a)*q, .6, 3.8, 14)
-    m.lathe("petal_white", [(17,18.6),(15,21),(9,22.4),(0,22.9)], 56); m.lathe("gold", [(1.2,22.8),(1.6,23.6),(.5,24.6),(0,26)], 16)
-    m.box("wood", 0, .55, 21.2, 9, 5, .4); m.box("petal_white", 0, 5.5, 23.4, 12, .4, 5, bottom=True); [flag(m, sx*9, 41, 9) for sx in (-1, 1)]
+            a0, a1 = pi-.9+j*.225, pi-.9+(j+1)*.225; r0, r1 = 2.52-.55*i/10, 2.52-.55*(i+1)/10; y0, y1 = 13+i*1.12, 13+(i+1)*1.12; m.quad("dark" if (i+j) % 2 else "dome_white", (sin(a0)*r0,y0,cos(a0)*r0), (sin(a1)*r0,y0,cos(a1)*r0), (sin(a1)*r1,y1,cos(a1)*r1), (sin(a0)*r1,y1,cos(a0)*r1))
+    for a in np.linspace(0, 2*pi, 17)[:-1]: m.cyl("white", sin(a)*2.75, 25.9, cos(a)*2.75, .04, 1.0, 6)
+    m.lathe("white", [(2.8,26.9),(2.72,26.96),(2.8,27.0)], 32); m.lathe("glass_clear", [(1.35,25.9),(1.35,28.4)], 20); m.lathe("light", [(.4,26.2),(.55,27),(.4,27.8),(0,28)], 14); m.lathe("roof_metal", [(1.7,28.4),(1.5,28.8),(.6,29.6),(0,29.9)], 24); m.cyl("chrome", 0, 29.8, 0, .05, 2, 6)
+def sitlion(m, mat="stone"):
+    m.box(mat, 0, 0, 0, 1.5, .5, 2.4); m.lathe(mat, [(.62,.5),(.66,1.0),(.52,1.7),(.40,2.2),(0,2.4)], 14, cz=-.25); m.lathe(mat, [(.0,1.75),(.42,1.9),(.55,2.3),(.46,2.75),(.2,2.95),(0,3.0)], 14, cz=.18); m.box(mat, 0, 2.1, .72, .34, .34, .3); [m.cyl(mat, sx*.3, .5, .72, .16, 1.35, 8) for sx in (-1, 1)]; [m.box(mat, sx*.3, .5, .95, .3, .16, .4) for sx in (-1, 1)]; [m.dome(mat, sx*.3, 2.85, .1, .13, .2, 8, 4) for sx in (-1, 1)]
+@lm
+def conference_hall(m):
+    # octagonal memorial hall with tall slim columns under a wide flat roof
+    A = [pi/8+k*pi/4 for k in range(9)]; P = lambda r, a: (sin(a)*r, cos(a)*r); oc = lambda r: [P(r, a) for a in A[:8]]
+    m.prism("stone", oc(44), 0, 1.2, "pave_light"); m.prism("stone", oc(41), 1.2, .8, "pave_light"); m.prism("f_glass", oc(30), 2, 13.4, "roof"); m.prism("white", oc(39.5), 15.4, 1.5, "roof"); m.prism("white", oc(38), 16.9, .8, "roof"); m.prism("f_shade", oc(23), 17.7, 5, "roof"); m.prism("white", oc(24.4), 22.7, 1.1, "roof")
+    for a, b in zip(A, A[1:]):
+        p, q = P(37.5, a), P(37.5, b)
+        for i in range(6): x, z = p[0]+(q[0]-p[0])*i/6, p[1]+(q[1]-p[1])*i/6; m.lathe("petal_white", [(.62,2),(.42,2.6),(.36,8),(.44,13),(1.25,15.3)], 14, cx=x, cz=z)
+    m.stairs("stone", 0, 0, 45, 22, 2, 8, 9); m.box("white", 0, 8.6, 33, 16, .5, 12, bottom=True); m.lathe("stone", [(8,0),(8,.7),(7.4,.7),(7.4,.4)], 40, cz=62); m.lathe("water", [(7.5,.5),(0,.5)], 40, cz=62); m.lathe("glass_clear", [(.15,.5),(.3,3),(1.4,4),(2.2,2.6),(2.6,.5)], 20, cz=62)
+    for i in range(6): [flag(m, sx*(14+i*4.4), 52, 10) for sx in (-1, 1)]
+    for sx in (-1, 1): bed(m, sx*24, 57, 20, 3)
+@lm
+def victoria_memorial(m):
+    # striped red and cream eye hospital of 1906 with domed corner towers
+    def striped(x, z, w, d, h, mat="f_red"): m.box(mat, x, .6, z, w, h, d, top="roof"); [m.box("cream", x, y, z, w+.14, .42, d+.14) for y in np.arange(1.5, h, 1.55)]
+    m.box("stone", 0, 0, 0, 50, .6, 28); striped(0, 0, 44, 20, 12.5); striped(0, 4, 12, 18, 16)
+    for sx in (-1, 1): striped(sx*21, 7, 7.5, 7.5, 16); m.box("cream", sx*21, 16.6, 7, 8.6, .6, 8.6, top="roof", bottom=True); m.lathe("cream", [(3.2,17.2),(3.2,19.4),(3.6,19.6)], 8, cx=sx*21, cz=7); m.dome("brick_red", sx*21, 19.6, 7, 3.4, 4, 24, 10, .16); m.cyl("gold", sx*21, 24, 7, .08, 2, 6)
+    m.box("cream", 0, 13.1, 0, 45, .7, 21, top="roof", bottom=True); m.box("cream", 0, 16.6, 4, 13.2, .7, 19.2, top="roof", bottom=True); m.dome("brick_red", 0, 17.3, 6, 4.4, 5, 32, 12, .16); m.cyl("gold", 0, 22.8, 6, .1, 2.4, 6)
+    m.arcade("cream", -6, 6, .6, 14.4, 6, 3, 1.4); [m.arcade("cream", a, b, .6, 12.4, 5, 3, 2.4) for a, b in ((-17,-6),(6,17))]; m.stairs("stone", 0, 0, 16, 9, .6, 2, 3)
+    for x in np.linspace(-16, 16, 9): m.box("cream", x, 13.8, 10.2, .8, 1.1, .5); m.dome("cream", x, 14.9, 10.2, .4, .5, 8, 4)
+@lm
+def khan_clock(m):
+    # four faced memorial clock of Pettah with a slim tapering shaft
+    m.lathe("stone", [(6,0),(6,.4),(5.4,.4),(5.4,.7),(0,.7)], 40); m.box("cream", 0, .7, 0, 4.6, 5, 4.6)
+    for ry in range(0, 360, 90):
+        with m.push(0, 0, 0, ry):
+            pointed(m, "white", 0, .7, 2.3, 2.7, 4.2, .03); pointed(m, "dark", 0, .7, 2.3, 2.1, 3.7, .07); [m.box("white", sx*1.95, .7, 2.32, .5, 17.5 if False else 5, .3) for sx in (-1, 1)]
+            [pointed(m, "white", 0, y, 1.8-.02*y*.0, 1.3, 2.3, .06) for y in (7.0, 11.2)]; [pointed(m, "dark", 0, y+.1, 1.8, .9, 1.9, .1) for y in (7.0, 11.2)]
+            with m.push(0, 16.9, 1.86, 0, 90): m.cyl("clock", 0, 0, 0, 1.15, .08, 32); m.lathe("dark", [(1.12,.0),(1.24,.1),(1.24,0)], 32)
+            with m.push(0, 16.9, 1.98): m.box("dark", 0, 0, 0, .09, .85, .03); m.box("dark", .28, -.05, 0, .55, .09, .03)
+    m.box("cream", 0, 5.7, 0, 3.6, 13.2, 3.6)
+    for y, w in ((5.6,5.2),(10.3,4.2),(14.9,4.2),(18.8,4.6)): m.box("white", 0, y, 0, w, .4, w, bottom=True)
+    m.columns("white", [(sx*1.35, sz*1.35) for sx in (-1,1) for sz in (-1,1)], 19.2, 2.6, .2, 10, False); m.box("white", 0, 21.8, 0, 3.8, .3, 3.8, bottom=True); m.dome("roof_metal", 0, 22.1, 0, 1.7, 2.1, 24, 9, .12); m.cyl("gold", 0, 24.4, 0, .06, 1.5, 6)
+@lm
+def cenotaph(m):
+    # tall victory column with a curved wall of honour
+    for r, y in ((11,0),(9.6,.4),(8.2,.8)): m.lathe("stone", [(r,y),(r,y+.4),(0,y+.4)], 48)
+    m.box("white", 0, 1.2, 0, 4.4, 3.2, 4.4); m.box("stone", 0, 4.4, 0, 3.6, .8, 3.6); m.lathe("white", [(1.5,5.2),(1.42,6.4),(1.02,22.5),(1.3,23),(1.5,23.4),(1.5,23.8),(.7,24),(.7,24.6)], 4*6, lambda a, t: 1-.04*abs(sin(a*8))); m.lathe("bronze", [(.4,24.6),(.8,25.2),(1.0,25.5),(.2,25.6),(0,25.6)], 20); m.lathe("gold", [(.0,25.5),(.5,25.9),(.3,26.6),(0,27.4)], 12)
+    for ry in range(0, 360, 90):
+        with m.push(0, 0, 0, ry): m.box("bronze", 0, 2, 2.21, 2.6, 1.6, .05)
+    for i in range(16): a0, a1 = pi-1.1+i*.1375, pi-1.1+(i+1)*.1375; q = [(sin(a)*r, cos(a)*r) for a, r in ((a0,9),(a1,9),(a1,9.9),(a0,9.9))]; m.prism("white", q, .8, 3.2)
+    for sx in (-1, 1): bed(m, sx*7.2, 6, 3, 1.6)
+@lm
+def racecourse(m):
+    # colonial grandstand with a terraced front, arcades and a slim roof
+    W = 78; m.box("stone", 0, 0, 0, W+4, .4, 30); m.box("f_colonial", 0, .4, -5, W, 13, 14, top="roof"); [m.arcade("white", a, a+26, .4, -12.0+ -0, 6, 5, 1.6) for a in (-39,-13,13)] if 0 else None
+    for i in range(10): m.box("concrete", 0, .4, 1.6+i*1.05-0, W, .7+(9-i)*.72, 1.06, top="pave_light")
+    with m.push(0, 0, -5, 180): [m.arcade("white", a, a+26, y, 8.6, 5.6, 5, 1.6, y > 2) for a in (-39,-13,13) for y in (.4, 6.6)]
+    for x in np.linspace(-W/2+1, W/2-1, 14): m.cyl("white", x, 1.2, 11.2, .16, 13, 10); bar(m, "white", (x,11.4,11.2), (x,14,8.4), .08); bar(m, "white", (x,11.4,11.2), (x,14,13.6), .08)
+    m.box("roof_metal", 0, 14.2, 2.5, W+3, .3, 25, bottom=True); m.box("white", 0, 13.7, 14.6, W+3, .6, .2)
+    for sx in (-1, 0, 1): m.box("f_colonial", sx*(W/2-5), .4, -5, 10, 17, 15, top="roof"); m.box("white", sx*(W/2-5), 17.4, -5, 11, .8, 16, top="roof", bottom=True); m.hip("roof_tile", sx*(W/2-5), 18.2, -5, 9, 13, 3, None, .5)
+    [bed(m, x, 18, 14, 2) for x in (-28, 0, 28)]; m.box("white", 0, 0, 21, W, .1, .12); [m.box("white", x, 0, 21, .1, 1.1, .1) for x in np.linspace(-W/2, W/2, 27)]; m.box("white", 0, 1.05, 21, W, .08, .14)
+@lm
+def planetarium(m):
+    # concrete lotus bud of 1965: folded ribs that lean in to a crown
+    n = 20; m.lathe("stone", [(21,0),(21,.5),(0,.5)], 60); m.lathe("water", [(20,.52),(17.4,.52)], 60)
+    def R(t): return 14.6+1.8*sin(pi*min(1,t*1.7))-11.4*t**2.0
+    T = np.linspace(0, 1, 13); H_ = lambda t: .5+t*21
+    for k in range(n):
+        a = 2*pi*k/n; h = pi/n
+        for t0, t1 in zip(T, T[1:]):
+            f = lambda da, o, t: (sin(a+da)*(R(t)+o), H_(t), cos(a+da)*(R(t)+o)); 
+            for s_ in (1, -1): q = [f(0,1.25*(1-.5*t0),t0), f(s_*h*.62,0,t0), f(s_*h*.62,0,t1), f(0,1.25*(1-.5*t1),t1)]; m.quad("concrete", *(q if s_ > 0 else q[::-1]))
+            q = [f(h*.62,-.1,t0), f(2*h-h*.62,-.1,t0), f(2*h-h*.62,-.1,t1), f(h*.62,-.1,t1)]; m.quad("glass" if t0 > .15 else "white", *q)
+        tip = (sin(a)*(R(1)+2.2), H_(1)+3.0, cos(a)*(R(1)+2.2)); p, q = (sin(a-h*.62)*R(1),H_(1),cos(a-h*.62)*R(1)), (sin(a+h*.62)*R(1),H_(1),cos(a+h*.62)*R(1)); m.tri("concrete", p, q, tip); m.tri("concrete", q, p, tip)
+    m.lathe("roof_metal", [(R(1)+.1,H_(1)),(2,H_(1)+.8),(0,H_(1)+1)], 40); m.box("concrete", 0, 4, 17.5, 9, .5, 8, bottom=True); [m.box("concrete", sx*4, .5, 20.5, .5, 3.5, .5) for sx in (-1, 1)]; m.box("glass", 0, .5, 15.6, 6, 3.5, .2)
 @lm
 def national_museum(m):
     m.box("stone", 0, 0, 0, 94, 1, 26); m.box("f_shade", 0, 1, -2, 92, 12, 18, top="roof"); m.box("white", 0, 6.7, 6.9, 78, .35, 7.4, bottom=True); m.box("white", 0, 13, -2, 93.4, 1, 19.4, top="roof")
@@ -302,6 +369,8 @@ def galle_face_pier(m):
 def shop_vehicle_center(m): store(m, 40, 24, "motors")
 @lm
 def shop_property_center(m): store(m, 34, 22, "homes")
+@lm
+def shop_codexus(m): store(m, 34, 22, "agency")
 @lm
 def shop_clothing_center(m): store(m, 34, 22, "wear")
 @lm
@@ -414,6 +483,9 @@ def store(m, w, d, kind):
             for i in range(9):
                 for j in range(6): m.box(("panel_light","cream","glass")[(i*3+j) % 3], x-2.2+i*.55, 1.01, 0+j*.6, .32, .08+.55*r_.random()**2, .32) if (i, j) != (4, 3) else None
         for sx in (-1, 1): table(sx*13.4, -3, 2.2, 1.1); m.cyl("seat", sx*13.4, .19, -1.9, .3, .5, 14); m.box("screen", sx*13.4, 1.1, -3, .8, .5, .04)
+LM.update(HOLY)
 if __name__ == "__main__":
+    import sys
     for n, f in LM.items():
+        if sys.argv[1:] and n not in sys.argv[1:]: continue
         m = Mesh(); f(m); print(n, write_glb(os.path.join(OUT, n + ".glb"), [(n, m, (0,0,0))]))

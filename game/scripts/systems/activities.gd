@@ -21,6 +21,68 @@ func setup(m: Node) -> void:
 	for t in PARKS: var l := Roads.lane(City.ll(t[2], t[3]), 9.0, 2.6); mark("park", t[0], t[1], l[0], Color("ffc53d"), t[4])
 	for t in TOURS: var lm := landmark(t[2][0]); var l := Roads.lane(Vector3(lm.x, 0, lm.z), 9.0, 4.0); mark("tour", t[0], t[1], l[0] + Vector3(4, 0, 4), Color("7ee081"), t[4])
 	for s in City.meta.shops: var g: Node3D = main.city.shop_nodes[s.id]; mark("shop", s.id, s.name, g.to_global(Vector3(0, 0, 15.5)), Color(Stores.brand(s.id)[0]).lerp(Color("22e0ff"), 0.15), 1)
+## ---------- jobs for the businesses ----------
+var folk_done: Array = []
+func store_pos(b: String) -> Vector3:
+	for m in marks: if m.id == b: return m.pos
+	return main.player_pos()
+func address(from: Vector3, lo: float, hi: float) -> Array:   ## a kerb side address on a real road
+	var r := RandomNumberGenerator.new(); r.randomize()
+	for _i in 60:
+		var a := r.randf() * TAU; var q := from + Vector3(cos(a), 0, sin(a)) * r.randf_range(lo, hi)
+		if City.surface(q.x, q.z) == 0: continue
+		var n := Roads.nearest(Vector2(q.x, q.z), 7.5); if n.is_empty() or n.d > 70.0: continue
+		var lf := Vector3(n.dir.y, 0, -n.dir.x); var p: Vector3 = Vector3(n.p.x, 0, n.p.y) + lf * (n.w * 0.5 + 1.2); if City.surface(p.x, p.z) < 2: continue
+		p.y = City.height(p.x, p.z); return [p, atan2(lf.x, lf.z), (n.n if n.n != "" else City.area_name(p))]
+	var l := Roads.lane(from + Vector3(lo, 0, 0), 7.5, 3.0); return [l[0], l[1], City.area_name(l[0])]
+func work(b: String, jid: String, k := 1.0) -> String:
+	if not cur.is_empty(): return "Finish your current activity first"
+	var j := Careers.job(b, jid); if j.is_empty(): return "This job is not available"
+	if Careers.rank(b) < int(j.rank): return "Opens at rank %d with %s" % [j.rank, Careers.B[b].name]
+	var sp := store_pos(b); var st := []; var near: bool = main.player_pos().distance_to(sp) < 45.0; var nm: String = Careers.B[b].name; var from := sp; var len_ := 0.0
+	if j.kind in ["deliver", "desk"] and not near or j.kind == "drive" and not near: st.append({"k": "go", "pos": sp, "txt": {"deliver": "Collect the %s at %s" % [j.get("item", ""), nm], "desk": "Go to %s" % nm}.get(j.kind, "Meet the team at " + nm), "r": 9.0})
+	match j.kind:
+		"desk": st.append({"k": "play", "pos": sp, "txt": "Start the task at the store", "r": 30.0})
+		"deliver", "visit":
+			for i in int(j.n):
+				var a := address(from, 170.0, 520.0); st.append({"k": "go", "pos": a[0], "yaw": a[1], "who": true, "txt": ("Deliver the %s on %s" % [j.item, a[2]]) if j.kind == "deliver" else "Meet the customer on " + a[2], "r": 7.5}); from = a[0]
+				if j.kind == "visit": st.append({"k": "play", "pos": a[0], "txt": "Help the customer", "r": 14.0})
+		"photo": for l in j.at: var lm := landmark(l); st.append({"k": "photo", "id": l, "pos": Vector3(lm.x, 0, lm.z), "txt": "Take a photo of " + lm.name, "r": 0.0})
+		"drive": var lm := landmark(j.to); var l := Roads.lane(Vector3(lm.x, 0, lm.z), 7.5); st.append({"k": "drive", "pos": l[0], "txt": "Drive smoothly to " + lm.name, "r": 11.0})
+		"collect":
+			var lm := landmark(j.at); var c := Vector3(lm.x, 0, lm.z); var r := RandomNumberGenerator.new(); r.randomize(); var pts := []; var tries := 0; var rad := maxf(float(lm.w), float(lm.d)) * 0.5
+			while pts.size() < int(j.n) and tries < 600: tries += 1; var a := r.randf() * TAU; var q := c + Vector3(cos(a), 0, sin(a)) * r.randf_range(rad + 8.0, rad + 60.0); if City.surface(q.x, q.z) in [2, 3, 4] and not pts.any(func(e): return e.distance_to(q) < 9.0): pts.append(q)
+			st.append({"k": "collect", "pos": c, "pts": pts, "txt": "Find the %s" % j.item, "r": 0.0})
+	var p0: Vector3 = main.player_pos(); for s in st: len_ += p0.distance_to(s.pos) * 1.35; p0 = s.pos
+	cur = {"kind": "job", "id": jid, "biz": b, "job": j, "name": j.name, "steps": st, "i": -1, "t": 0.0, "par": 60.0 + len_ / 8.5 + 40.0 * st.size(), "score": [], "bumps": main.car.bumps if main.car else 0, "k": k, "got": 0, "node": null, "who": null}
+	next_step(); started.emit(cur); Sfx.ui("check"); return ""
+func next_step() -> void:
+	if is_instance_valid(cur.get("who")): var w: Person = cur.who; w.play_emote("ayubowan", 3.0); get_tree().create_timer(9.0).timeout.connect(func(): if is_instance_valid(w): w.queue_free())
+	cur.who = null; if is_instance_valid(cur.get("node")): cur.node.queue_free()
+	cur.node = null; cur.i += 1
+	if cur.i >= cur.steps.size(): job_done(); return
+	var s: Dictionary = cur.steps[cur.i]; var at: Vector3 = s.pos; at.y = City.height(at.x, at.z)
+	if s.k == "collect":
+		cur.node = Node3D.new(); add_child(cur.node)
+		for q in s.pts:
+			var n := Node3D.new(); cur.node.add_child(n); n.global_position = Vector3(q.x, City.height(q.x, q.z), q.z); n.set_meta("left", true); var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(0.5, 0.38, 0.38); m.mesh = bm; m.position.y = 0.24; m.material_override = Mats.std(Color(Careers.B[cur.biz].a), 0.5); n.add_child(m); var top := MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.17; sm.height = 0.3; top.mesh = sm; top.position.y = 0.5; top.material_override = Mats.std(Color(Careers.B[cur.biz].b), 0.4); n.add_child(top); beam(n, Color(Careers.B[cur.biz].b), 0.55)
+	elif s.k in ["go", "drive"]: cur.node = Node3D.new(); add_child(cur.node); cur.node.position = at; beam(cur.node, Color(Careers.B[cur.biz].b), 2.4 if s.k == "go" else 5.0)
+	if s.get("who", false): var ps := Person.new(); ps.look.merge(main.traffic.random_look(), true); add_child(ps); ps.position = at; ps.rotation.y = s.yaw; ps.play_emote("wave", 900.0); cur.who = ps
+	elif s.k == "play" and cur.i > 0 and cur.steps[cur.i - 1].get("who", false): pass
+	if s.k != "play": main.set_dest(at, s.txt, false)
+func job_prompt() -> String:   ## the use key opens the hands on task
+	if cur.get("kind", "") != "job": return ""
+	var s: Dictionary = cur.steps[cur.i]; return s.txt if s.k == "play" and main.player_pos().distance_to(s.pos) < s.r + 12.0 else ""
+func play_step() -> void:
+	var b: String = cur.biz; main.ui.play(cur.job.game, clampi(int(cur.job.rank), 1, 5), b, func(sc: float):
+		if cur.get("kind", "") != "job": return
+		cur.score.append(sc); main.ui.close_all(); next_step())
+func job_done() -> void:
+	var c := cur.duplicate(); var j: Dictionary = c.job; var b: String = c.biz; var q := 1.0
+	if c.score.size(): q = 0.0; for s in c.score: q += float(s) / c.score.size()
+	var late: bool = c.t > c.par; var hits: int = (main.car.bumps - int(c.bumps)) if main.car and j.kind in ["deliver", "drive"] else 0; var st := clampi(3 - int(late) - int(q < 0.72) - int(q < 0.4) - clampi(hits / (1 if j.kind == "drive" else 2), 0, 2), 1, 3); var pay := int(Careers.wage(b, j) * (0.70 + 0.10 * st + 0.10 * q) * float(c.k)); var xp := 70 + 45 * int(j.rank) + 20 * st
+	finish(); Profile.bump("jobs"); Profile.bump("job_" + b); Profile.daily("job"); win(j.name, pay, xp, st, Careers.B[b].name); Careers.add(b, Careers.gain(j) + 3 * st); Profile.check(); Profile.save()
+
 static func landmark(id: String) -> Dictionary:
 	for l in City.meta.landmarks: if l.id == id: return l
 	return {}
@@ -70,7 +132,7 @@ func park(t: Array) -> void:
 	cur = {"kind": "park", "id": t[0], "name": t[1], "pos": at, "yaw": yaw, "t": 0.0, "par": 60.0, "hold": 0.0, "bumps": main.car.bumps, "pay": 500 + 120 * int(t[4])}; main.set_dest(at, t[1], false); started.emit(cur); Sfx.ui("check")
 func ride() -> String:
 	if not cur.is_empty(): return "Finish your current activity first"
-	if not main.in_car or main.car.info.kind == "bike": return "Passenger rides need a car, a bus or a tuk tuk"
+	if not main.in_car or main.car.info.kind == "bike": return "Passenger rides need a car, a bus or a three wheeler"
 	var r := RandomNumberGenerator.new(); r.randomize(); var p: Vector3 = main.car.global_position; var a := r.randf() * TAU; var pick: Array = []
 	for i in 20: a = r.randf() * TAU; var q := p + Vector3(cos(a), 0, sin(a)) * r.randf_range(90, 220); if City.surface(q.x, q.z) > 0: pick = Roads.lane(q, 7.5, 0.0); break
 	if pick.is_empty(): return "No passengers nearby right now"
@@ -81,7 +143,9 @@ func cancel(msg := "Activity ended") -> void:
 	if cur.is_empty(): return
 	finish(); main.ui.toast(msg, "You can try again any time", "info"); Sfx.ui("back")
 func finish() -> void:
-	if cur.get("kind", "") == "ride" and is_instance_valid(cur.who): cur.who.queue_free()
+	if is_instance_valid(cur.get("who")): cur.who.queue_free()
+	if is_instance_valid(cur.get("node")): cur.node.queue_free()
+	if cur.get("moving", false): main.hold = false
 	cur = {}; if gate: gate.queue_free(); gate = null
 	main.clear_dest(); ended.emit()
 func aim_tour() -> void:
@@ -93,6 +157,7 @@ func text() -> Array:   ## title, detail, timer, progress for the HUD
 		"park": return [cur.name, "Stop inside the golden box and line up", clock(cur.par - cur.t), cur.hold / 1.5]
 		"ride": return ["Passenger Ride", "Drive to the waving passenger and stop" if cur.stage == 0 else "Take your guest to " + cur.to, "" if cur.stage == 0 else clock(cur.par - cur.t), 0.0 if cur.stage == 0 else 1.0 - clampf(main.dest_left / maxf(1.0, cur.len), 0.0, 1.0)]
 		"tour": return [cur.name, "Visit " + landmark(cur.list[cur.i]).name + " and enjoy the view", "%d of %d" % [cur.i + 1, cur.list.size()], (cur.i + cur.dwell / 3.0) / cur.list.size()]
+		"job": var s: Dictionary = cur.steps[mini(cur.i, cur.steps.size() - 1)]; return [cur.name, s.txt + (("   %d of %d" % [cur.got, s.pts.size()]) if s.k == "collect" else ""), clock(cur.par - cur.t), float(cur.i) / cur.steps.size()]
 	return []
 static func clock(s: float) -> String: s = maxf(0.0, s); return "%d:%04.1f" % [int(s / 60.0), fmod(s, 60.0)]
 
@@ -129,11 +194,24 @@ func tick(dt: float) -> void:
 			if not main.in_car: cancel("Your passenger found another ride"); return
 			var v2: Vehicle = main.car; var tgt: Vector3 = cur.pos if cur.stage == 0 else cur.drop
 			if Vector2(p.x - tgt.x, p.z - tgt.z).length() < 9.0 and absf(v2.speed) < 0.8:
-				if cur.stage == 0:
-					cur.stage = 1; cur.who.visible = false; Sfx.play_at("door", p); cur.bumps = v2.bumps; main.set_dest(cur.drop, cur.to, false); cur.len = main.dest_left; cur.par = cur.len / minf(9.5, float(v2.stat.top) / 3.6 * 0.6) + 25.0; cur.pay = int(280 + cur.len * 0.62); cur.t = 0.0; main.ui.toast("Welcome aboard", "To %s please" % cur.to, "place")
+				if cur.get("moving", false): pass
+				elif cur.stage == 0:
+					await board_guest(v2); if cur.get("kind", "") != "ride": return
+					cur.stage = 1; cur.bumps = v2.bumps; main.set_dest(cur.drop, cur.to, false); cur.len = main.dest_left; cur.par = cur.len / minf(9.5, float(v2.stat.top) / 3.6 * 0.6) + 25.0; cur.pay = int(280 + cur.len * 0.62); cur.t = 0.0; main.ui.toast("Welcome aboard", "To %s please" % cur.to, "place")
 				else:
-					var st := 3 - int(cur.t > cur.par) - int(v2.bumps > cur.bumps); var tip := int(cur.pay * 0.25) if st == 3 else 0; var pay2: int = int((cur.pay + tip) * (1.0 + Profile.good_pct("ride") / 100.0)); Profile.bump("rides"); Profile.daily("ride"); finish(); win("Passenger delivered", pay2, 130, st)
+					var st := 3 - int(cur.t > cur.par) - int(v2.bumps > cur.bumps); var tip := int(cur.pay * 0.25) if st == 3 else 0; var pay2: int = int((cur.pay + tip) * (1.0 + Profile.good_pct("ride") / 100.0)); Profile.bump("rides"); Profile.daily("ride"); drop_guest(v2); finish(); win("Passenger delivered", pay2, 130, st)
 			elif cur.stage == 1: cur.t += dt
+		"job":
+			var s: Dictionary = cur.steps[cur.i]; if not main.ui.blocking(): cur.t += dt
+			if s.k in ["go", "drive"]:
+				var near: bool = Vector2(p.x - s.pos.x, p.z - s.pos.z).length() < s.r
+				if near and (absf(main.car.speed) < 0.9 if main.in_car else s.k == "go"): Sfx.ui("check"); if s.k == "go": main.ui.toast("Done", s.txt, "work")
+				if near and (absf(main.car.speed) < 0.9 if main.in_car else s.k == "go"): next_step()
+			elif s.k == "collect":
+				for n in cur.node.get_children():
+					if n.get_meta("left") and Vector2(p.x - n.global_position.x, p.z - n.global_position.z).length() < 1.6 and not main.in_car: n.set_meta("left", false); n.queue_free(); cur.got += 1; Sfx.ui("coin"); me_bend()
+				var L: Array = cur.node.get_children().filter(func(n): return n.get_meta("left")); if L.is_empty(): next_step()
+				elif Engine.get_process_frames() % 30 == 0: L.sort_custom(func(a, b): return a.global_position.distance_to(p) < b.global_position.distance_to(p)); main.set_dest(L[0].global_position, s.txt, false)
 		"tour":
 			var l := landmark(cur.list[cur.i])
 			if Vector2(l.x - p.x, l.z - p.z).length() < 60.0 + maxf(l.w, l.d) * 0.5: cur.dwell += dt
@@ -141,6 +219,17 @@ func tick(dt: float) -> void:
 				cur.dwell = 0.0; cur.i += 1; Sfx.ui("check"); Profile.earn(200, 40, "", true)
 				if cur.i >= cur.list.size(): var pz: int = cur.pay if not Profile.d.best.has(cur.id) else int(cur.pay * 0.5); Profile.d.best[cur.id] = 1; Profile.bump("tours"); finish(); win("Tour complete", pz, 180, 3)
 				else: aim_tour()
+## the passenger walks to the kerb side door, opens it, sits down and closes it
+func board_guest(v: Vehicle) -> void:
+	var w: Person = cur.who; cur.moving = true; main.hold = true; w.emote_t = 0.0; await Boarding.walk(w, w, Boarding.path(v, w.global_position, true))
+	if is_instance_valid(w) and is_instance_valid(v): w.reparent(v.body, true); w.rotation.x = 0.0; w.rotation.z = 0.0; await Boarding.enter(w, v, true)
+	main.hold = false; cur.erase("moving")
+func drop_guest(v: Vehicle) -> void:
+	var w: Person = cur.who; cur.who = null; if not is_instance_valid(w): return
+	main.hold = true; await Boarding.leave(w, v, true); main.hold = false
+	if not is_instance_valid(w): return
+	w.reparent(self, true); w.rotation = Vector3(0, w.global_rotation.y, 0); w.global_position.y = City.height(w.global_position.x, w.global_position.z); w.play_emote("wave", 3.0); await get_tree().create_timer(6.0).timeout; if is_instance_valid(w): w.queue_free()
+func me_bend() -> void: main.me.duck = 1.0; main.me.create_tween().tween_property(main.me, "duck", 0.0, 0.7)
 func done_race() -> void:
 	var secs: float = cur.t; var id: String = cur.id; var k := clampf((cur.par - secs) / cur.par, 0.0, 0.6); var st := 3 if k > 0.22 else (2 if k > 0.1 else 1); var pay := int(cur.pay * (1.0 + k)); var shared: bool = cur.shared
 	if shared: Net.finish_event(secs); Profile.bump("events"); st = 3
@@ -148,19 +237,23 @@ func done_race() -> void:
 		var b := float(Profile.d.best.get(id, 1e9)); if b < 1e8 and secs >= b: pay = int(pay * 0.6)
 		Profile.d.best[id] = minf(b, secs); Profile.bump("trials"); Profile.daily("trial")
 	finish(); win("Finished in " + clock(secs), pay, 160, st)
-func win(t: String, pay: int, xp: int, stars: int) -> void:
-	var got := Profile.earn(pay, xp, "", true); Profile.check(); Sfx.ui("reward"); main.ui.result(t, got, xp, stars)
+func win(t: String, pay: int, xp: int, stars: int, note := "") -> void:
+	Profile.memo = t; var got := Profile.earn(pay, xp, "", true); Profile.check(); Sfx.ui("reward"); main.ui.result(t, got, xp, stars)
 
 func photo(cam: Camera3D) -> void:
-	var best := {}; var bs := 0.0; var sz := get_viewport().get_visible_rect().size
+	var best := {}; var bs := 0.0; var want: String = cur.steps[cur.i].id if cur.get("kind", "") == "job" and cur.steps[cur.i].k == "photo" else ""; var sz := get_viewport().get_visible_rect().size
 	for l in City.meta.landmarks:
 		var h := 25.0; if l.id in ["lotus_tower", "altair", "wtc", "boc_tower", "one_galle_face", "cinnamon_life"]: h = 110.0
 		var c := Vector3(l.x, minf(h * 0.6, 150.0), l.z); if cam.is_position_behind(c): continue
 		var d := cam.global_position.distance_to(c); if d > (1400.0 if h > 50.0 else 260.0) or d < 12.0: continue
 		var sp := cam.unproject_position(c); var off := ((sp - sz / 2) / sz).length(); if off > 0.42: continue
 		var fill := rad_to_deg(2.0 * atan(maxf(h, float(l.w) * 0.6) / d / 2.0)) / cam.fov; if fill < 0.12: continue
-		var s := (1.0 - off * 1.5) * clampf(fill * 1.7, 0.2, 1.0); if s > bs: bs = s; best = l
+		var s := (1.0 - off * 1.5) * clampf(fill * 1.7, 0.2, 1.0) * (3.0 if l.id == want else 1.0); if s > bs: bs = s; best = l
 	if best.is_empty(): main.ui.toast("Lovely picture", "Frame a landmark to earn a reward", "info"); return
+	if best.id == want:
+		cur.score.append(clampf(bs / 3.0 + 0.45, 0.3, 1.0)); main.ui.toast("Perfect for the job", best.name, "work")
+		if main.photo: main.do("photo")
+		next_step(); return
 	var hour: float = main.sky.hour; var golden := hour > 16.8 and hour < 18.6 or hour > 5.7 and hour < 7.2; var key := "%s_%s" % [best.id, "golden" if golden else ("night" if main.sky.night > 0.6 else "day")]; var again: bool = Profile.d.photos_done.has(key)
 	var pay2 := int((250 + 450 * bs) * (1.4 if golden else 1.0) * (0.15 if again else 1.0) * (1.0 + Profile.good_pct("photo") / 100.0)); Profile.d.photos_done[key] = maxf(bs, float(Profile.d.photos_done.get(key, 0.0)))
 	if not again: Profile.bump("photos"); Profile.daily("photo")

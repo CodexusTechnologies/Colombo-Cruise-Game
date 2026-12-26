@@ -43,9 +43,9 @@ R = [
  ("Reid Avenue", B, L((9084,8606),(9030,8610),(8990,8597))),
  ("Independence Avenue", A, L((9092,8638),(9066,8657))),
  ("Independence Square", B, L((9066,8657),(9062,8682),(9044,8692),(9028,8684),(9026,8663),(9042,8652),(9066,8657))),
- ("Independence Avenue South", B, L((9028,8684),(9010,8692))),
- ("Maitland Crescent", B, L((9127,8650),(9085,8696),(9060,8718),(9018,8735))),
- ("Bauddhaloka Mawatha", A, L((8978,8539),(8984,8575),(8990,8597),(9000,8650),(9010,8692),(9018,8735),(9060,8778),(9110,8785),(9130,8778))),
+ ("Independence Avenue South", B, L((9028,8684),(9016,8692))),
+ ("Maitland Crescent", B, L((9127,8650),(9085,8696),(9064,8716),(9038,8735))),
+ ("Bauddhaloka Mawatha", A, L((8978,8539),(8984,8575),(8990,8597),(9002,8650),(9016,8692),(9038,8735),(9068,8778),(9110,8785),(9130,8778))),
  ("Havelock Road", A, L((8990,8597),(8940,8625),(8865,8660))),
  ("Lester James Peries Mawatha", B, L((8900,8566),(8908,8600),(8925,8632))),
  ("Baseline Road", A, L((9385,8800),(9290,8795),(9146,8803),(9060,8812),(8940,8805))),
@@ -66,7 +66,7 @@ R = [
  ("Main Street", B, L((9371,8446),(9372,8492),(9379,8520),(9391,8562))),
  ("Leyden Bastian Road", B, L((9345,8470),(9372,8492))),
  ("First Cross Street", C, L((9349,8505),(9375,8505))),
- ("Second Cross Street", C, L((9348.5,8516),(9378,8516))),
+ ("Second Cross Street", C, L((9348.5,8516),(9378,8515),(9396,8513))),
  ("Third Cross Street", C, L((9347.6,8527),(9381,8527))),
  ("Fourth Cross Street", C, L((9346.5,8538),(9384,8538))),
  ("Fifth Cross Street", C, L((9345.4,8549),(9387,8549))),
@@ -119,7 +119,7 @@ LM = [
  ("independence_hall","Independence Memorial Hall",6.90455,79.86728,205,36,64),
  ("old_parliament","Old Parliament Building",6.9306,79.8425,250,84,36),
  ("fort_station","Fort Railway Station",6.9336,79.8508,180,118,24),
- ("red_mosque","Jami Ul Alfar Mosque",6.9383,79.8522,20,26,30),
+ ("red_mosque","Jami Ul Alfar Mosque",6.93855,79.85172,274,27,31),
  ("clock_tower","Fort Clock Tower Lighthouse",6.9350,79.84315,0,12,12),
  ("wtc","World Trade Center",6.9326,79.8440,0,84,44),
  ("boc_tower","Bank of Ceylon Tower",6.9311,79.8446,0,40,40),
@@ -128,15 +128,31 @@ LM = [
  ("one_galle_face","One Galle Face",6.9272,79.8463,255,110,56),
  ("cinnamon_life","Cinnamon Life",6.9222,79.8488,255,100,60),
  ("altair","Altair Towers",6.9219,79.8535,0,70,46),
- ("seema_malaka","Seema Malaka",6.9166,79.8537,90,60,34),
+ ("seema_malaka","Seema Malaka",6.9166,79.8543,90,66,30),
  ("gangaramaya","Gangaramaya Temple",6.9168,79.8566,270,46,46),
  ("nelum_pokuna","Nelum Pokuna Theatre",6.9108,79.8621,190,74,74),
  ("national_museum","National Museum",6.9102,79.8605,200,96,34),
  ("galle_face_pier","Galle Face Pier",6.9249,79.8434,252,10,60),
+ ("york_arcade","York Street Arcade",6.9361,79.8442,90,64,38),
+ ("harbour_light","Colombo Lighthouse",6.9363,79.84085,250,24,24),
+ ("conference_hall","Bandaranaike Conference Hall",6.9020,79.8727,190,100,120),
+ ("dewatagaha","Dewatagaha Mosque",6.9172,79.8653,300,50,28),
+ ("victoria_memorial","Victoria Memorial Eye Hospital",6.9191,79.8655,205,54,34),
+ ("park_buddha","Viharamahadevi Park Buddha",6.91428,79.8631,180,24,26),
+ ("captains_kovil","Sri Kailasanathar Kovil",6.9308,79.8593,26,26,34),
+ ("murugan_kovil","Sivasubramania Kovil",6.9246,79.8502,301,27,34),
+ ("bamba_kovil","Bambalapitiya Kathiresan Kovil",6.89313,79.85583,288,34,40),
+ ("christ_church","Christ Church Galle Face",6.92205,79.8481,270,38,48),
+ ("scots_kirk","St Andrews Scots Kirk",6.9189,79.84765,287,34,50),
+ ("sambodhi_chaithya","Sambodhi Chaithya",6.9391,79.8437,0,44,40),
+ ("khan_clock","Khan Clock Tower",6.9368,79.8494,0,14,14),
+ ("cenotaph","War Memorial Cenotaph",6.9130,79.8620,0,24,24),
+ ("racecourse","Colombo Racecourse",6.9075,79.8621,95,84,40),
+ ("planetarium","Colombo Planetarium",6.9016,79.8599,90,46,46),
 ]
 SHOPS = [
  ("vehicle_center","CT Motors","Union Place",6.9198,79.8583),
- ("property_center","Codexus Property Center","Fort",6.9296,79.8453),
+ ("property_center","CT Estates","Fort",6.9296,79.8453),
  ("clothing_center","VAGRONA","Kollupitiya",6.9094,79.8508),
  ("customization_center","CT Motors Studio","Bambalapitiya",6.8958,79.8553),
  ("electronics","CT Electronics","Kollupitiya",6.9035,79.8527),
@@ -145,6 +161,7 @@ SHOPS = [
  ("agro","CT Agro","Cinnamon Gardens",6.9072,79.8640),
  ("publications","CT Publications","Maradana",6.9262,79.8640),
  ("xivix","XIVIX","Port City",6.9350,79.8372),
+ ("codexus","Codexus Technologies","Fort",6.9290,79.8478),
  ("adlab","AdLab","Slave Island",6.9213,79.8565),
 ]
 
@@ -174,7 +191,7 @@ roads = [dict(name=n, w=w, line=LineString(smooth(p, p[0] == p[-1])), minor=Fals
 
 # minor lanes: cut large blocks along their own axis
 lmpoly, plazas = [], []
-FRONT = {'town_hall': 105, 'national_museum': 60, 'old_parliament': 90, 'red_mosque': 34, 'fort_station': 40, 'nelum_pokuna': 45, 'independence_hall': 45}
+FRONT = {'town_hall': 105, 'national_museum': 60, 'old_parliament': 90, 'red_mosque': 12, 'park_buddha': 34, 'christ_church': 34, 'murugan_kovil': 40, 'captains_kovil': 26, 'bamba_kovil': 24, 'scots_kirk': 26, 'sambodhi_chaithya': 26, 'gangaramaya': 26, 'dewatagaha': 24, 'fort_station': 40, 'nelum_pokuna': 45, 'independence_hall': 45}
 for i, n, la, lo, rot, w, d in LM:
     lmpoly.append(affinity.translate(affinity.rotate(box(-w/2-7, -d/2-7, w/2+7, d/2+7), -rot, origin=(0, 0)), *P(la, lo)))
     fr = FRONT.get(i)   # keep the view open in front of grand buildings
@@ -360,7 +377,10 @@ print("halts", len(halts), "totems", len(totems), "billboards", len(boards))
 trees, lamps, benches = [], [], []
 def freept(x, y, r=1.0):
     c = Point(x, y).buffer(r); return not any(geo[i].intersects(c) for i in occ.query(c))
-hard = prep(unary_union([asphalt.buffer(.6), lake2.buffer(1), railbed.buffer(1)] + [q.buffer(-6) for q in lmpoly] + plazas + [q.buffer(-1) for q in shoppoly]+[q for q in haltpoly])); lpp = prep(land2.buffer(-2))
+# nothing grows between the street and the gate of a place of worship
+holy = [affinity.translate(affinity.rotate(box(-w*.36, 0, w*.36, d/2+34), -rot, origin=(0, 0)), *P(la, lo)) for i, n, la, lo, rot, w, d in LM if i in ('red_mosque','dewatagaha','gangaramaya','murugan_kovil','captains_kovil','bamba_kovil','christ_church','scots_kirk','sambodhi_chaithya')]
+holy += [affinity.translate(box(-13, 8, 13, 101), *P(la, lo)) for i, n, la, lo, rot, w, d in LM if i == 'park_buddha']   # the pool behind the statue
+hard = prep(unary_union(holy + [asphalt.buffer(.6), lake2.buffer(1), railbed.buffer(1)] + [q.buffer(-6) for q in lmpoly] + plazas + [q.buffer(-1) for q in shoppoly]+[q for q in haltpoly])); lpp = prep(land2.buffer(-2))
 def tree(x, y, k, s): 
     pt = Point(x, y)
     if lpp.contains(pt) and not hard.contains(pt) and freept(x, y, 1.2): trees.append((x, y, s, random.random() * 6.28, k))

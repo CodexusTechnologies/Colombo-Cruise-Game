@@ -43,9 +43,10 @@ var area := ""
 var boost_t := 0.0
 var smooth_yaw := 0.0
 var shake := 0.0
+var home: HomeIn          ## set while you are inside one of your homes
 
 func _ready() -> void:
-	process_mode = Node.PROCESS_MODE_ALWAYS; keys(); get_tree().root.title = "Colombo Cruise"
+	process_mode = Node.PROCESS_MODE_ALWAYS; process_priority = 10; keys(); get_tree().root.title = "Colombo Cruise"
 	cam = Camera3D.new(); cam.far = 9000.0; cam.near = 0.12; cam.fov = 62.0; add_child(cam); cam.current = true
 	ui = Hud.new(); ui.main = self; add_child(ui); ui.boot()
 	await ui.step(0.08, "Reading the map of Colombo"); City.load_data(); await ui.step(0.22, "Drawing the roads"); Roads.init(); await ui.step(0.36, "Raising the skyline")
@@ -61,8 +62,8 @@ func _ready() -> void:
 
 static func xz(v: Vector3) -> Vector2: return Vector2(v.x, v.z)
 func keys() -> void:
-	var K := {"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "run": [KEY_SHIFT], "brake": [KEY_SPACE], "use": [KEY_E, KEY_ENTER], "camera": [KEY_C], "lights": [KEY_L], "horn": [KEY_H], "map": [KEY_M], "chat": [KEY_T], "talk": [KEY_V], "photo": [KEY_P], "menu": [KEY_ESCAPE, KEY_TAB], "reset": [KEY_R], "ride": [KEY_G], "call": [KEY_B], "emote1": [KEY_1], "emote2": [KEY_2], "emote3": [KEY_3], "cancel": [KEY_X]}
-	var J := {"use": JOY_BUTTON_Y, "brake": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "camera": JOY_BUTTON_RIGHT_STICK, "horn": JOY_BUTTON_LEFT_SHOULDER, "lights": JOY_BUTTON_DPAD_UP, "map": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START, "photo": JOY_BUTTON_DPAD_DOWN, "ride": JOY_BUTTON_DPAD_LEFT, "call": JOY_BUTTON_DPAD_RIGHT, "reset": JOY_BUTTON_X, "cancel": JOY_BUTTON_B}
+	var K := {"up": [KEY_W, KEY_UP], "down": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "run": [KEY_SHIFT], "brake": [KEY_SPACE], "use": [KEY_E, KEY_ENTER], "camera": [KEY_C], "lights": [KEY_L], "horn": [KEY_H], "map": [KEY_M], "chat": [KEY_T], "talk": [KEY_V], "photo": [KEY_P], "menu": [KEY_ESCAPE, KEY_TAB], "reset": [KEY_R], "ride": [KEY_G], "call": [KEY_B], "emote1": [KEY_1], "emote2": [KEY_2], "emote3": [KEY_3], "cancel": [KEY_X], "phone": [KEY_N]}
+	var J := {"use": JOY_BUTTON_Y, "brake": JOY_BUTTON_A, "run": JOY_BUTTON_LEFT_STICK, "camera": JOY_BUTTON_RIGHT_STICK, "horn": JOY_BUTTON_LEFT_SHOULDER, "lights": JOY_BUTTON_DPAD_UP, "map": JOY_BUTTON_BACK, "menu": JOY_BUTTON_START, "photo": JOY_BUTTON_DPAD_DOWN, "ride": JOY_BUTTON_DPAD_LEFT, "call": JOY_BUTTON_DPAD_RIGHT, "reset": JOY_BUTTON_X, "cancel": JOY_BUTTON_B, "phone": JOY_BUTTON_RIGHT_SHOULDER}
 	for a in K:
 		if not InputMap.has_action(a): InputMap.add_action(a, 0.25)
 		for k in K[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
@@ -86,7 +87,7 @@ func start_game() -> void:
 	sync_remotes(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not Config.touch() and not Config.shot else Input.MOUSE_MODE_VISIBLE
 
 func spawn_at(p: Vector3) -> void:
-	var l := Roads.lane(p, 7.5, 1.4); place_car(l[0], l[1]); var side := Vector3(cos(l[1]), 0, -sin(l[1])); if in_car: in_car = false; car.driver = null; car.driven = false; me.sit = 0.0; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO
+	var l := Roads.lane(p, 7.5, 1.4); place_car(l[0], l[1]); var side := Vector3(cos(l[1]), 0, -sin(l[1])); if in_car: in_car = false; car.driver = null; car.driven = false; me.sit = 0.0; me.reach.clear(); me.head_yaw = 0.0; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO
 	body.global_position = car.global_position - side * 3.4 + car.global_basis.z * 0.5; ground(body); body.rotation.y = l[1] - 0.5; yaw = l[1] - 0.45; smooth_yaw = yaw
 func place_car(p: Vector3, y: float) -> void:
 	var id: String = Profile.d.current; var sp: Dictionary = Profile.d.vehicles[id]
@@ -114,13 +115,27 @@ func use_vehicle(id: String) -> void:
 	Profile.d.current = id; Profile.save()
 	if playing: var was := in_car; if was: leave_now()
 	if playing: bring_car(); Net.refresh_me()
-func leave_now() -> void: car.driver = null; car.driven = false; in_car = false; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO; me.sit = 0.0; body.process_mode = Node.PROCESS_MODE_INHERIT; body.global_position = car.exit_pos(); ground(body); me.look = Profile.resolve(Profile.look()); me.dress()
+func leave_now() -> void: car.driver = null; car.driven = false; in_car = false; me.reach.clear(); me.head_yaw = 0.0; me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO; me.sit = 0.0; body.process_mode = Node.PROCESS_MODE_INHERIT; body.global_position = car.exit_pos(); ground(body); me.look = Profile.resolve(Profile.look()); me.dress()
+var lamp: SpotLight3D
+func torch(on: bool) -> void:
+	if not lamp: lamp = SpotLight3D.new(); lamp.spot_range = 22.0; lamp.spot_angle = 26.0; lamp.light_energy = 5.0; lamp.light_color = Color(1, 0.96, 0.86); me.add_child(lamp); lamp.position = Vector3(0.2, 1.2, -0.3); lamp.rotation.x = -0.12
+	lamp.visible = on
+## now and then a boss calls when you are free
+var ring_t := 100.0
+func calls(dt: float) -> void:
+	if not Phone.ring.is_empty():
+		Phone.ring.left -= dt; Phone.ring.beep -= dt
+		if Phone.ring.beep <= 0.0: Phone.ring.beep = 2.2; Sfx.ui("ring")
+		if Phone.ring.left <= 0.0: Phone.miss(); ui.toast("Missed call", "There is a new message on your phone", "call")
+	elif acts.cur.is_empty() and not ui.blocking() and not photo and not Config.shot:
+		ring_t -= dt
+		if ring_t <= 0.0: ring_t = randf_range(210.0, 380.0); var b: String = Careers.ORDER[randi() % Careers.ORDER.size()]; Phone.ring = {"who": b, "left": 16.0, "beep": 0.0}; ui.toast(Careers.B[b].boss + " is calling", "%s. Press N to answer" % Careers.B[b].name if not Config.touch() else Careers.B[b].name + ". Open your phone to answer", "call")
 func bring_car() -> void:
-	if in_car or busy: return
+	if in_car or busy or home: return
 	var l := Roads.lane(body.global_position, 6.0, 1.2); place_car(l[0], l[1]); Sfx.ui("check"); ui.toast("Your vehicle is here", Catalog.VEHICLES[car.id].name, "place")
 func travel(p: Vector3) -> void:
 	if not acts.cur.is_empty(): ui.toast("Finish your activity first", "", "info"); return
-	ui.fade(func(): spawn_at(p); city.focus = body.position; traffic.clear())
+	ui.fade(func(): _drop_home(); spawn_at(p); city.focus = body.position; traffic.clear())
 func rest(h: float) -> void: ui.fade(func(): sky.hour = h; sky.update(0.0); Profile.d.hour = h; Profile.save())
 func ground(n: Node3D) -> void: n.global_position.y = City.height(n.global_position.x, n.global_position.z)
 
@@ -150,7 +165,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif not Config.touch(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if e.is_action_pressed("menu") and not e.is_echo(): ui.toggle_menu(); get_viewport().set_input_as_handled(); return
 	if ui.blocking() or e.is_echo(): return
-	for a in ["use", "camera", "lights", "map", "chat", "photo", "reset", "ride", "call", "emote1", "emote2", "emote3", "cancel"]: if e.is_action_pressed(a): do(a); get_viewport().set_input_as_handled(); return
+	for a in ["use", "camera", "lights", "map", "chat", "photo", "reset", "ride", "call", "emote1", "emote2", "emote3", "cancel", "phone"]: if e.is_action_pressed(a): do(a); get_viewport().set_input_as_handled(); return
 func look(d: Vector2) -> void: var s: float = Config.data.sens * (zoom if photo else 1.0); yaw -= d.x * s; pitch = clampf(pitch - d.y * s * (-1.0 if Config.data.invert else 1.0), -1.2, 1.1 if photo else 0.45); look_t = 0.0
 func do(a: String) -> void:
 	match a:
@@ -159,11 +174,12 @@ func do(a: String) -> void:
 			elif not busy: use()
 		"camera": cam_mode = (cam_mode + 1) % 3; Sfx.ui("hover")
 		"lights": if in_car: car.lights = not car.lights; Sfx.ui("click")
-		"map": ui.open("map")
+		"map": if not home: ui.open("map")
+		"phone": ui.open("phone")
 		"chat": ui.focus_chat()
 		"photo": photo = not photo; zoom = 1.0; ui.photo_mode(photo); Sfx.ui("click"); me.visible = not (photo and not in_car)
 		"reset": if in_car and absf(car.speed) < 4.0: var l := Roads.lane(car.global_position, 6.0); place_car(l[0], l[1])
-		"ride": if acts.cur.is_empty(): var r := acts.ride(); if r != "": ui.toast("Not yet", r, "info")
+		"ride": if acts.cur.is_empty() and not home: var r := acts.ride(); if r != "": ui.toast("Not yet", r, "info")
 		"call": bring_car()
 		"emote1": emote("wave")
 		"emote2": emote("ayubowan")
@@ -177,6 +193,8 @@ func snap() -> void:
 func prompt() -> Array:   ## what the use key does right now
 	if busy or not playing: return []
 	if bench: return ["use", "Stand up"]
+	if home: return home.prompt()
+	var jp := acts.job_prompt(); if jp != "": return ["job", jp]
 	var m := acts.nearest_mark(player_pos())
 	if in_car: return ["mark", {"trial": "Start ", "park": "Start ", "tour": "Start ", "shop": "Enter ", "home": "Visit "}[m.kind] + m.name, m] if not m.is_empty() and absf(car.speed) < 6.0 else (["use", "Get out"] if absf(car.speed) < 1.5 else [])
 	if not m.is_empty(): return ["mark", {"trial": "Start ", "park": "Start ", "tour": "Start ", "shop": "Enter ", "home": "Visit "}[m.kind] + m.name, m]
@@ -189,6 +207,8 @@ func use() -> void:
 		if p[2].kind == "shop": ui.open("shop_" + p[2].id)
 		elif p[2].kind == "home": ui.open("home_" + p[2].id)
 		else: var r := acts.begin(p[2]); if r != "": ui.toast("Not yet", r, "info"); Sfx.ui("back")
+	elif p[0] == "job": acts.play_step()
+	elif p[0] == "home": home.use(p[2])
 	elif bench: stand()
 	elif p[0] == "bench": sit_bench(p[2])
 	elif in_car: get_out()
@@ -198,35 +218,43 @@ func sit_bench(b: Vector3) -> void:
 	var ry := -b.y; var back := Vector3(sin(ry), 0, cos(ry)); t.tween_property(body, "global_position", Vector3(b.x, y + 0.50, b.z) + back * 0.10, 0.9).set_trans(Tween.TRANS_SINE); body.rotation.y = lerp_angle(body.rotation.y, ry, 1.0); yaw = ry; t.tween_property(me, "sit", 1.0, 0.9); await t.finished; busy = false
 func stand() -> void:
 	busy = true; var f := -body.global_basis.z; var t := create_tween().set_parallel(); var p := body.global_position + f * 0.7; p.y = City.height(p.x, p.z); t.tween_property(me, "sit", 0.0, 0.7); t.tween_property(body, "global_position", p, 0.7); await t.finished; bench = false; body.process_mode = Node.PROCESS_MODE_INHERIT; busy = false
+func enter_home(id: String) -> void:
+	if not acts.cur.is_empty(): ui.toast("Finish your activity first", "", "info"); return
+	ui.close_all(); ui.fade(func():
+		if home: home.queue_free()
+		if in_car: leave_now()
+		Profile.d.home = id; clear_dest(); traffic.clear(); home = HomeIn.new(); add_child(home); home.setup(self, id); car.visible = false; sky.indoor = true; body.global_position = home.door() + Vector3(0, 0, -0.5); body.rotation.y = 0.0; yaw = 0.0; pitch = -0.12; foot_v = 0.0; me.visible = true; ui.area_card(Catalog.PROPERTIES[id].name))
+func leave_home(to := Vector3.INF) -> void:
+	if not home: return
+	var p: Dictionary = Catalog.PROPERTIES[home.id]; var at := City.ll(p.lat, p.lon) if to == Vector3.INF else to
+	ui.fade(func(): _drop_home(); spawn_at(at); city.focus = body.position)
+func _drop_home() -> void: if home: home.queue_free(); home = null; car.visible = true; sky.indoor = false
+func floor_y(p: Vector3) -> float: return home.global_position.y if home else City.height(p.x, p.z)
 func get_in() -> void:
-	busy = true; body.process_mode = Node.PROCESS_MODE_DISABLED; var v := car; var to := v.exit_pos(); to.y = City.height(to.x, to.z); var d := xz(to - body.global_position); var T := clampf(d.length() / 2.2, 0.15, 1.6); me.speed = d.length() / T
-	if d.length() > 0.3: body.rotation.y = atan2(-d.x, -d.y)
-	var t := create_tween(); t.tween_property(body, "global_position", to, T); await t.finished; me.speed = 0.0; Sfx.play_at("door", to)
-	me.seat_cfg = v.seat_cfg(); me.reparent(v.body, true); t = create_tween().set_parallel(); t.tween_property(v, "door_open", 1.0, 0.35); t.tween_property(me, "rotation", Vector3(0, wrapf(me.rotation.y, -PI, PI) * 0.5 + (0.9 if v.info.kind != "bike" else 0.0), 0), 0.35); await t.finished
-	t = create_tween().set_parallel(); t.tween_property(me, "position", v.seat_pos(), 0.75).set_trans(Tween.TRANS_SINE); t.tween_property(me, "rotation", Vector3.ZERO, 0.75); t.tween_property(me, "sit", 1.0, 0.7).set_trans(Tween.TRANS_SINE); await t.finished
-	t = create_tween(); t.tween_property(v, "door_open", 0.0, 0.3); await t.finished; Sfx.play_at("door", to, 0.8); sit_in(); smooth_yaw = v.rotation.y; yaw = v.rotation.y; look_t = 9.0; busy = false
-	if car.stat.engine != "ev": Sfx.play_at("bump", to, 0.15)
+	busy = true; body.process_mode = Node.PROCESS_MODE_DISABLED; var v := car; me.reach.clear(); await Boarding.walk(body, me, Boarding.path(v, body.global_position))
+	if v.info.kind == "bike": me.look.hat = "helmet"; me.dress()
+	me.reparent(v.body, true); me.rotation.x = 0.0; me.rotation.z = 0.0; await Boarding.enter(me, v); sit_in(); smooth_yaw = v.rotation.y; yaw = v.rotation.y; look_t = 9.0; busy = false
 	car.lights = sky.night > 0.35; ui.tip("drive")
 func get_out() -> void:
-	busy = true; var v := car; v.driven = false; v.speed = 0.0; var to := v.exit_pos(); to.y = City.height(to.x, to.z); var t := create_tween(); t.tween_property(v, "door_open", 1.0, 0.3); Sfx.play_at("door", to); await t.finished
-	v.driver = null; v.horn = false; t = create_tween().set_parallel(); t.tween_property(me, "position", v.body.to_local(to), 0.85).set_trans(Tween.TRANS_SINE); t.tween_property(me, "sit", 0.0, 0.8).set_trans(Tween.TRANS_SINE); t.tween_property(me, "rotation", Vector3(0, -PI * 0.5 if v.info.exit[0] > 0 else PI * 0.5, 0), 0.8); await t.finished
+	busy = true; var v := car; v.driven = false; v.speed = 0.0; v.driver = null; v.horn = false; await Boarding.leave(me, v); var to := v.body.to_global(me.position); to.y = City.height(to.x, to.z)
 	body.global_position = to; body.global_rotation = Vector3(0, me.global_rotation.y, 0); me.reparent(body, false); me.position = Vector3.ZERO; me.rotation = Vector3.ZERO; in_car = false; body.process_mode = Node.PROCESS_MODE_INHERIT
 	if v.info.kind == "bike": me.look = Profile.resolve(Profile.look()); me.dress()
-	busy = false; t = create_tween(); t.tween_property(v, "door_open", 0.0, 0.35)
+	busy = false; foot_v = 0.0
 
 # ---------- every frame ----------
 func _process(dt: float) -> void:
 	if not city: return
 	sky.update(dt); city.set_night(sky.night, fposmod(Time.get_ticks_msec() * 0.00002 + 0.86, 1.0))
 	if not playing: title_cam(dt); ambience(); return
-	Profile.buff_t = maxf(0.0, Profile.buff_t - dt); drive_input(); walk(dt); camera(dt); ambience(); acts.tick(dt); travel_stats(dt); network(dt)
+	Profile.buff_t = maxf(0.0, Profile.buff_t - dt); drive_input(); walk(dt); if car and car.driven: car.show_now(dt)
+	camera(dt); ambience(); acts.tick(dt); calls(dt); travel_stats(dt); network(dt)
 	if not Net.on or Net.hosting: sky.weather_tick(dt)
 	if dest != Vector3.INF:
 		route_t -= dt
 		if route_t <= 0.0: route_t = 1.0; route = Roads.route(xz(player_pos()), xz(dest)); dest_left = Roads.length(route)
 		if dest_user and xz(player_pos()).distance_to(xz(dest)) < 22.0: ui.toast("You have arrived", dest_name, "place"); Sfx.ui("check"); clear_dest()
 ## ---------- the film behind the start screen ----------
-const REEL := [["drive", 9.0, [6.9128, 79.8477], [6.8960, 79.8527]], ["orbit", 8.0, "lotus_tower"], ["chase", 8.5, [6.9262, 79.8447], [6.9120, 79.8492]], ["store", 7.0, "vehicle_center"], ["dolly", 7.5, "independence_hall"], ["store", 7.0, "clothing_center"], ["orbit", 8.0, "one_galle_face"]]
+const REEL := [["drive", 9.0, [6.9128, 79.8477], [6.8960, 79.8527]], ["orbit", 8.0, "lotus_tower"], ["chase", 8.5, [6.9262, 79.8447], [6.9120, 79.8492]], ["dolly", 7.5, "independence_hall", [-24, 2.0, 62], [-13, 3.4, 57], [-9, 7.5, 10]], ["dolly", 7.5, "town_hall", [44, 2.4, 112], [30, 5.0, 104], [6, 14, 0]], ["orbit", 8.0, "one_galle_face"]]
 var hero: Vehicle
 var reel_i := -1
 var reel_t := 0.0
@@ -234,20 +262,46 @@ var hero_path := PackedVector2Array()
 func reel_next() -> void:
 	reel_i = (reel_i + 1) % REEL.size(); reel_t = 0.0; var q: Array = REEL[reel_i]; hero_path = PackedVector2Array(); if hero: hero.visible = false
 	if q[0] in ["drive", "chase"]:
-		hero_path = Roads.route(xz(City.ll(q[2][0], q[2][1])), xz(City.ll(q[3][0], q[3][1])))
+		hero_path = film_road(xz(City.ll(q[2][0], q[2][1])))
 		if hero: hero.queue_free()
 		hero = Vehicle.new().setup("comet" if q[0] == "drive" else "nelum_e", {"paint": "c8102e" if q[0] == "drive" else "f4f4f0", "finish": 0, "rim": "151619"}); hero.remote = true; add_child(hero); hero.lights = true
 	city.hint = Vector3.INF if Config.shot else reel_at((reel_i + 1) % REEL.size())
 func reel_at(i: int) -> Vector3:
-	var q: Array = REEL[i]; if q[0] in ["drive", "chase"]: return City.ll(q[2][0], q[2][1])
+	var q: Array = REEL[i]; if q[0] in ["drive", "chase"]: var fr := film_road(xz(City.ll(q[2][0], q[2][1]))) if not Config.shot else PackedVector2Array(); return Vector3(fr[20].x, 0, fr[20].y) if fr.size() > 20 else City.ll(q[2][0], q[2][1])
 	for l in City.meta.landmarks + City.meta.shops: if l.id == q[2]: return Vector3(l.x, 0, l.z)
 	return Vector3.ZERO
-func along(d: float) -> Array:   ## a point on the left lane of the hero's road
-	for i in hero_path.size() - 1:
-		var l := hero_path[i].distance_to(hero_path[i + 1])
-		if d <= l or i == hero_path.size() - 2: var u := (hero_path[i + 1] - hero_path[i]).normalized(); var p := hero_path[i] + u * minf(d, l) + Vector2(u.y, -u.x) * 3.3; return [Vector3(p.x, 0, p.y), atan2(-u.x, -u.y)]
-		d -= l
-	return [Vector3.ZERO, 0.0]
+## the hero keeps to the middle of its own lane: the route is offset by a quarter of
+## each road's width, smoothed, and pulled in wherever a wheel would leave the tar
+## a long straight road near a place where the whole drive stays between the kerbs
+func film_road(near: Vector2) -> PackedVector2Array:
+	var l := []; for k in Roads.E.size(): var e: Dictionary = Roads.E[k]; if e.w >= 10.0 and e.len > 185.0: l.append([near.distance_to(Roads.at(k, e.len * 0.5)[0]), k])
+	l.sort_custom(func(a, b): return a[0] < b[0]); var best := PackedVector2Array(); var bs := 1e9
+	for q in l.slice(0, 60):
+		for f in 2:
+			var pts: PackedVector2Array = Roads.E[q[1]].p.duplicate(); if f: pts.reverse()
+			var p := lane_path(pts); var bad := 0.0; var keep := hero_path; hero_path = p
+			for i in 80:
+				var a := along(30.0 + i * 1.6); var b := Basis(Vector3.UP, a[1]); for c in [[1.05, 2.3], [-1.05, 2.3], [1.05, -2.3], [-1.05, -2.3]]: var s: Vector3 = a[0] + b * Vector3(c[0], 0, c[1]); if not tar(xz(s)): bad += 1.0
+			hero_path = keep; if bad < bs: bs = bad; best = p
+			if bad == 0.0: return best
+	return best
+func lane_path(rt: PackedVector2Array) -> PackedVector2Array:
+	var d := PackedVector2Array(); for i in rt.size() - 1: var n := maxi(1, int(rt[i].distance_to(rt[i + 1]) / 2.0)); for k in n: d.append(rt[i].lerp(rt[i + 1], float(k) / n))
+	var c := PackedVector2Array()
+	for i in d.size():
+		var a := Vector2.ZERO; for k in range(-7, 8): a += d[clampi(i + k, 0, d.size() - 1)]
+		c.append(a / 15.0)
+	var o := PackedVector2Array()
+	for i in c.size():
+		var u := (c[mini(i + 2, c.size() - 1)] - c[maxi(i - 2, 0)]).normalized(); var l := Vector2(u.y, -u.x); var n := Roads.nearest(c[i], 7.0); var off: float = float(n.get("w", 9.0)) * 0.25
+		while off > 0.2 and not (tar(c[i] + l * (off + 1.3) + u * 2.6) and tar(c[i] + l * (off + 1.3) - u * 2.6)): off -= 0.2
+		o.append(c[i] + l * off)
+	for _r in 3: for i in range(1, o.size() - 1): o[i] = o[i - 1] * 0.25 + o[i] * 0.5 + o[i + 1] * 0.25
+	return o
+static func tar(p: Vector2) -> bool: return City.surface(p.x, p.y) == 1
+func along(d: float) -> Array:
+	var i := clampi(int(d / 2.0), 0, maxi(0, hero_path.size() - 4)); if hero_path.size() < 5: return [Vector3.ZERO, 0.0]
+	var p := hero_path[i].lerp(hero_path[i + 1], fposmod(d, 2.0) / 2.0); var u := (hero_path[mini(i + 3, hero_path.size() - 1)] - hero_path[maxi(i - 1, 0)]).normalized(); return [Vector3(p.x, 0, p.y), atan2(-u.x, -u.y)]
 func title_cam(dt: float) -> void:
 	if reel_i < 0: return
 	reel_t += dt; sky.speed = 0.25; if sky.hour > 18.45 and sky.hour < 19.0: sky.hour = 17.3
@@ -255,11 +309,13 @@ func title_cam(dt: float) -> void:
 	var k := reel_t / T; ui.film(clampf(minf(reel_t / 0.45, (T - reel_t) / 0.45), 0.0, 1.0)); var c := reel_at(reel_i)
 	match q[0]:
 		"drive", "chase":
-			var v := 16.0; var d := 34.0 + reel_t * v; var a := along(d); var b := along(d + 6.0); hero.global_position = a[0]; hero.rotation.y = lerp_angle(hero.rotation.y, a[1], 1.0 - exp(-dt * 5.0)) if reel_t > 0.1 else a[1]; hero.speed = v; hero.steer = clampf(wrapf(b[1] - a[1], -PI, PI), -0.4, 0.4); hero.visible = true
+			var v := 13.0; var d := 34.0 + reel_t * v; var a := along(d); var b := along(d + 6.0); hero.global_position = a[0]; hero.rotation.y = lerp_angle(hero.rotation.y, a[1], 1.0 - exp(-dt * 5.0)) if reel_t > 0.1 else a[1]; hero.speed = v; hero.steer = clampf(wrapf(b[1] - a[1], -PI, PI), -0.4, 0.4); hero.visible = true
 			var h := Basis(Vector3.UP, hero.rotation.y); var off := Vector3(lerpf(3.6, 2.2, k), lerpf(0.75, 1.15, k), lerpf(-7.4, -5.2, k)) if q[0] == "drive" else Vector3(lerpf(-3.4, 2.6, k), lerpf(1.1, 1.9, k), lerpf(6.4, 7.6, k)); cam.fov = 44.0 if q[0] == "drive" else 50.0
 			cam.look_at_from_position(hero.global_position + h * off, hero.global_position + Vector3(0, 0.75, 0) + h * (Vector3(1.9, 0.15, 0) if q[0] == "drive" else Vector3(-1.4, 0.5, -6.0)))
 		"orbit": var far := 330.0 if q[2] == "lotus_tower" else 360.0; var a2 := (-2.05 if q[2] == "lotus_tower" else -1.9) + k * 0.22; cam.fov = 50.0; cam.look_at_from_position(c + Vector3(sin(a2) * far, lerpf(38, 60, k), cos(a2) * far), c + Vector3(0, 128 if q[2] == "lotus_tower" else 60, 0) + Vector3(cos(a2), 0, -sin(a2)) * 70.0)
-		"dolly": var l := Activities.landmark(q[2]); var b2 := Basis(Vector3.UP, deg_to_rad(l.rot)); cam.fov = 46.0; cam.look_at_from_position(c + b2 * Vector3(lerpf(-24, -13, k), lerpf(2.0, 3.4, k), lerpf(62, 57, k)), c + b2 * Vector3(-9, 7.5, 10))
+		"dolly":
+			var l := Activities.landmark(q[2]); var b2 := Basis(Vector3.UP, deg_to_rad(l.rot)); var v3 := func(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
+			cam.fov = 46.0; cam.look_at_from_position(c + b2 * v3.call(q[3]).lerp(v3.call(q[4]), k), c + b2 * v3.call(q[5]))
 		"store": var g: Node3D = city.shop_nodes[q[2]]; cam.fov = 50.0; var t3 := g.global_transform; cam.look_at_from_position(t3 * Vector3(lerpf(-25, -17, k), lerpf(1.7, 2.6, k), lerpf(29, 27, k)), t3 * Vector3(lerpf(-9, -5, k), 5.6, 8))
 func inp() -> Vector2:
 	if not active() or photo: return Vector2.ZERO
@@ -276,6 +332,8 @@ func drive_input() -> void:
 	car.throttle = g; car.brake = b; car.handbrake = pressed("brake") or hold; car.horn = pressed("horn")
 	if City.surface(car.global_position.x, car.global_position.z) == 0 and not acts.landmark("galle_face_pier").is_empty(): var l := Roads.lane(car.global_position, 6.0); place_car(l[0], l[1])
 var foot_v := 0.0
+var jump_ok := true
+var block_k := 1.0
 func walk(dt: float) -> void:
 	if in_car or busy or bench: return
 	var v := inp(); var run := pressed("run") or v.length() > 0.96 and touch_move != Vector2.ZERO; var goal := (4.3 if run else 1.5) * (1.22 if boost_t > 0.0 else 1.0) * minf(1.0, v.length()); var dir := Vector3(v.x, 0, v.y).rotated(Vector3.UP, yaw)
@@ -285,13 +343,18 @@ func walk(dt: float) -> void:
 		var want := atan2(-dir.x, -dir.z); var d := wrapf(want - body.rotation.y, -PI, PI); body.rotation.y += clampf(d * 7.0, -1.0, 1.0) * lerpf(6.5, 4.2, clampf(foot_v / 4.0, 0.0, 1.0)) * dt if absf(d) > 0.02 else d
 		goal *= clampf(1.15 - absf(d) * 0.45, 0.25, 1.0); me.emote_t = 0.0 if me.emote_t > 0.4 else me.emote_t
 	else: goal = 0.0
+	if pressed("brake") and me.clip == "" and jump_ok: me.jump(foot_v > 1.9); jump_ok = false; Sfx.play_at("step", body.global_position, 0.2)
+	if not pressed("brake"): jump_ok = true
+	if me.clip == "jump" and me.clip_t < 0.35: goal *= 0.35
 	foot_v = move_toward(foot_v, goal, dt * (3.4 if goal > foot_v else 5.2)); dir = -body.global_basis.z; var sp := foot_v
 	var before := body.global_position; body.velocity = dir * sp; body.move_and_slide()
-	if City.surface(body.global_position.x, body.global_position.z) == 0 and not city.on_pier(body.global_position): body.global_position = before
-	body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if not city.on_pier(body.global_position) or City.surface(body.global_position.x, body.global_position.z) else 1.2, clampf(dt * 14.0, 0, 1)); me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
-	if me.speed > 0.4: step_t -= dt * me.speed; if step_t <= 0.0: step_t = Person.stride(me.speed) * 0.5; Sfx.play_at("step", body.global_position, 0.25)
+	if not home and City.surface(body.global_position.x, body.global_position.z) == 0 and not city.on_pier(body.global_position): body.global_position = before
+	if home: body.global_position.y = home.global_position.y
+	else: body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if not city.on_pier(body.global_position) or City.surface(body.global_position.x, body.global_position.z) else 1.2, clampf(dt * 14.0, 0, 1)); me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
+	if me.speed > 0.4 and me.clip == "": step_t -= dt * me.speed; if step_t <= 0.0: step_t = Person.stride(me.speed) * 0.5; Sfx.play_at("step", body.global_position, 0.25)
 	Profile.bump("walk", me.speed * dt); Profile.daily("walk", me.speed * dt)
 func camera(dt: float) -> void:
+	if home and home.design: return
 	look_t += dt; var js := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)); if js.length() > 0.15 and active(): look(js * dt * 2.4)
 	var piv: Vector3; var dist := 3.4 * zoom; var fov := 60.0
 	if photo: piv = (me.global_position + Vector3(0, 1.62, 0)) if not in_car else car.vis.global_position + Vector3(0, car.info.size[1] + 0.4, 0); cam.fov = lerpf(cam.fov, 62.0 * zoom, dt * 10.0); cam.global_position = piv; cam.rotation = Vector3(pitch, yaw, 0); return
@@ -301,10 +364,11 @@ func camera(dt: float) -> void:
 		if cam_mode == 2 and in_car:
 			var s := car.seat_pos(); cam.global_transform = car.body.global_transform * Transform3D(Basis.from_euler(Vector3(pitch + 0.10, wrapf(yaw - car.vis.global_rotation.y, -PI, PI), 0)), s + Vector3(0, 0.66, -0.06)); cam.fov = lerpf(cam.fov, 74.0, dt * 5.0); me.visible = false; return
 		me.visible = true; piv = car.vis.global_position + Vector3(0, sz[1] * 0.82 + 0.15, 0); dist = (sz[2] * 0.82 + 2.5) * zoom * (1.55 if cam_mode == 1 else 1.0) + spd * 0.035; fov = 60.0 + clampf(spd * 0.33, 0.0, 17.0)
-	else: me.visible = true; piv = body.global_position + Vector3(0, 1.5 if not bench else 0.9, 0) + Vector3(0.35, 0, 0).rotated(Vector3.UP, yaw); dist *= 1.5 if cam_mode == 1 else (0.62 if cam_mode == 2 else 1.0)
+	else: me.visible = true; piv = body.global_position + Vector3(0, 1.5 if not bench else 0.9, 0) + Vector3(0.35, 0, 0).rotated(Vector3.UP, yaw); dist *= 1.5 if cam_mode == 1 else (0.62 if cam_mode == 2 else 1.0); dist *= 0.72 if home else 1.0
 	cam_dist = lerpf(cam_dist, dist, clampf(dt * 6.0, 0, 1)); var b := Basis.from_euler(Vector3(pitch, yaw, 0)); var to := piv + b.z * cam_dist; var q := PhysicsRayQueryParameters3D.create(piv, to, 1); var h := get_world_3d().direct_space_state.intersect_ray(q)
-	if h: to = piv + (h.position - piv) * 0.92
-	to.y = maxf(to.y, City.height(to.x, to.z) + 0.25); cam.global_position = to; cam.global_basis = b; cam.fov = lerpf(cam.fov, fov, clampf(dt * 4.0, 0, 1))
+	# walls push the camera in gently and thin poles never make it jump
+	var free := 1.0 if h.is_empty() else clampf((h.position - piv).length() / cam_dist * 0.94, 0.12, 1.0); block_k = lerpf(block_k, free, 1.0 - exp(-dt * (16.0 if free < block_k else 2.6))); to = piv + b.z * cam_dist * block_k
+	to.y = maxf(to.y, floor_y(to) + 0.25); cam.global_position = to; cam.global_basis = b; cam.fov = lerpf(cam.fov, fov, clampf(dt * 4.0, 0, 1))
 func ambience() -> void:
 	var p := cam.global_position; var sea := 0.0; var gr := 0.0
 	for r in [12.0, 45.0, 110.0]:
@@ -312,6 +376,7 @@ func ambience() -> void:
 	Sfx.level("sea", clampf(sea, 0.0, 0.5)); Sfx.level("city", 0.10 + 0.08 * (1.0 - sky.night)); Sfx.level("birds", clampf(0.04 + gr, 0.0, 0.3) * (1.0 - sky.night) * (1.0 - sky.rain)); Sfx.level("night", 0.12 * sky.night * (1.0 - sky.rain)); Sfx.level("rain", sky.rain * 0.55)
 var _sv := 0.0
 func travel_stats(dt: float) -> void:
+	if home: return
 	if in_car:
 		var d := absf(car.speed) * dt; Profile.bump("dist", d); Profile.daily("drive", d)
 		if car.bumps != smooth_b: smooth_b = car.bumps; smooth_d = 0.0
@@ -329,7 +394,7 @@ func network(dt: float) -> void:
 	if not Net.on: return
 	net_t -= dt; world_t -= dt; Net.ptt = pressed("talk")
 	if net_t <= 0.0:
-		net_t = 0.05; var p := player_pos(); var c := car.global_position; var em := ["", "wave", "ayubowan", "dance"].find(me.emote) if me.emote_t > 0.0 else 0
+		net_t = 0.05; var p := player_pos(); var c := car.global_position; var em := ["", "wave", "ayubowan", "dance"].find(me.emote) if me.emote_t > 0.0 else (4 if me.clip != "" else 0)
 		Net.send_state(PackedFloat32Array([p.x, p.z, car.rotation.y if in_car else body.rotation.y, me.speed, 1.0 if in_car else (2.0 if bench else 0.0), c.x, c.z, car.rotation.y, car.speed, car.steer, (1.0 if car.lights else 0.0) + (2.0 if car.horn else 0.0) + (4.0 if car.brake > 0.1 else 0.0), em]))
 	if Net.hosting and world_t <= 0.0: world_t = 2.0; Net.push_world({"hour": sky.hour, "rain": sky.rain_goal, "cover": sky.cover_goal, "event": {}})
 	for id in remotes: move_remote(id, dt)
@@ -352,7 +417,10 @@ func move_remote(id: int, dt: float) -> void:
 		if inside: p.reparent(v.body, false); p.position = v.seat_pos(); p.rotation = Vector3.ZERO; v.board(p); create_tween().tween_property(p, "sit", 1.0, 0.5)
 		else: v.driver = null; p.reparent(r.root, false); create_tween().tween_property(p, "sit", 0.0, 0.5)
 	if not inside: p.global_position = Vector3(s[0], City.height(s[0], s[1]) + (0.5 if int(s[4]) == 2 else 0.0), s[1]); p.rotation = Vector3(0, s[2], 0); p.speed = s[3]; p.sit = move_toward(p.sit, 1.0 if int(s[4]) == 2 else 0.0, dt * 2.0)
-	if int(s[11]) != r.em: r.em = int(s[11]); if r.em > 0: p.play_emote(["", "wave", "ayubowan", "dance"][clampi(r.em, 0, 3)], 3.0)
+	if int(s[11]) != r.em:
+		r.em = int(s[11])
+		if r.em == 4: p.jump(p.speed > 1.9)
+		elif r.em > 0: p.play_emote(["", "wave", "ayubowan", "dance"][clampi(r.em, 0, 3)], 3.0)
 	r.tag.global_position = Vector3(s[0], (float(v.info.size[1]) + 0.7) if inside else 2.15, s[1]); r.tag.modulate = Color("00e5ff") if Net.is_talking(id) else Color.WHITE; p.talk = 1.0 if Net.is_talking(id) else 0.0
 func go_event(e: Dictionary) -> void:
 	if not playing or String(e.get("kind", "")) != "race": return

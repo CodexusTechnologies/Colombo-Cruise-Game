@@ -4,8 +4,8 @@ extends Node3D
 ## with inverse kinematics for steering wheels, handlebars and pedals.
 
 const DIR := "res://assets/models/characters/"
-const SKINS := [Color(1.12, 0.94, 0.82), Color(1.05, 0.84, 0.69), Color(0.96, 0.73, 0.57), Color(0.84, 0.61, 0.45), Color(0.70, 0.48, 0.34), Color(0.53, 0.35, 0.25)]
-const HAIRS := [Color(0.022, 0.018, 0.017), Color(0.06, 0.035, 0.022), Color(0.16, 0.08, 0.04), Color(0.30, 0.30, 0.31), Color(0.42, 0.24, 0.09)]
+const SKINS := [Color(1.04, 0.85, 0.70), Color(0.97, 0.75, 0.58), Color(0.87, 0.64, 0.47), Color(0.75, 0.53, 0.38), Color(0.60, 0.41, 0.29), Color(0.46, 0.31, 0.22)]
+const HAIRS := [Color(0.034, 0.027, 0.024), Color(0.06, 0.035, 0.022), Color(0.16, 0.08, 0.04), Color(0.30, 0.30, 0.31), Color(0.42, 0.24, 0.09)]
 ## what each garment covers
 const COVER := {"tshirt": ["torso"], "shirt": ["torso", "upperarm"], "polo": ["torso"], "hoodie": ["torso", "upperarm"], "sweat": ["torso", "upperarm"], "tank": [], "trousers": ["torso", "thigh", "shin"], "jeans": ["torso", "thigh", "shin"], "shorts": ["torso"], "sarong": ["torso", "thigh"], "sneaker": ["foot"], "formal": ["foot"]}
 static var _res := {}
@@ -39,8 +39,13 @@ var emote_t := 0.0
 var _v := 0.0
 var _order: Array[String] = []
 var lod_skip := 0
+var reach := {}       ## hands and feet that hold on to something: "hand.R": [place in the parent's space, weight]
+var duck := 0.0       ## bends the back forward to clear a door frame
+var clip := ""        ## a captured move that plays once, jump or leap
+var clip_t := 0.0
 var _model: Node3D
 
+var foot_shadow: MeshInstance3D
 func _ready() -> void:
 	if not skel: build()
 
@@ -61,6 +66,7 @@ func build() -> void:
 	if _info.is_empty(): _info = JSON.parse_string(FileAccess.get_file_as_string(DIR + "characters.json"))
 	_model = _res[sex].instantiate(); _model.rotation.y = PI; add_child(_model)
 	skel = _model.find_children("*", "Skeleton3D", true, false)[0]
+	if not foot_shadow: foot_shadow = MeshInstance3D.new(); var sq := PlaneMesh.new(); sq.size = Vector2(0.75, 0.75); foot_shadow.mesh = sq; foot_shadow.material_override = Mats.contact(); foot_shadow.position.y = 0.012; foot_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; foot_shadow.transparency = 0.35; add_child(foot_shadow)
 	for i in skel.get_bone_count():
 		var n := skel.get_bone_name(i); var par := skel.get_bone_parent(i)
 		P[n] = skel.get_bone_name(par) if par >= 0 else ""; B[n] = skel.get_bone_global_rest(i).origin; _order.append(n)
@@ -79,11 +85,8 @@ func dress() -> void:
 	var hide := []
 	for k in [look.top, look.bot, look.shoe]: hide.append_array(COVER.get(k, []))
 	if look.top == "tank": hide = hide.filter(func(x): return x != "torso")
-	var skin := StandardMaterial3D.new()
-	skin.albedo_texture = load(DIR + "skin_%s.png" % look.sex); skin.albedo_color = SKINS[int(look.skin)]; skin.roughness = 0.52; skin.metallic_specular = 0.42
-	skin.backlight_enabled = true; skin.backlight = Color(0.10, 0.03, 0.02)
-	skin.rim_enabled = true; skin.rim = 0.06; skin.rim_tint = 0.8
-	var e := StandardMaterial3D.new(); e.albedo_texture = load(DIR + "eye_brown.png"); e.roughness = 0.08; e.metallic_specular = 0.7; e.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	var skin := ShaderMaterial.new(); skin.shader = load("res://shaders/skin.gdshader"); skin.set_shader_parameter("tex", load(DIR + "skin_%s.png" % look.sex)); skin.set_shader_parameter("noise_t", Mats.tex("noise")); skin.set_shader_parameter("tone", SKINS[int(look.skin)])
+	var e := StandardMaterial3D.new(); e.albedo_texture = load(DIR + "eye_brown.png"); e.roughness = 0.12; e.metallic_specular = 0.45; e.albedo_color = Color(0.92, 0.88, 0.86); e.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	for n: String in meshes:
 		var show := true
 		var mat: Material = skin
@@ -146,6 +149,7 @@ func _props() -> void:
 		for s in [-1.0, 1.0]: var st := TorusMesh.new(); st.inner_radius = 0.108; st.outer_radius = 0.124; _mesh(ch, st, bm, Vector3(s * 0.112, 0.11, -0.03), Vector3(0, 0, PI / 2), Vector3(1.0, 1.7, 1.0))
 
 func _process(dt: float) -> void:
+	foot_shadow.visible = sit < 0.3 and is_inside_tree()
 	if not skel: return
 	lod_skip += 1
 	var cam := get_viewport().get_camera_3d()
@@ -155,15 +159,22 @@ func _process(dt: float) -> void:
 	_pose(dt)
 
 var _stand := 0.0
-## how much of standing, walk, brisk walk and run is mixed at this speed
+const CYCLES := ["walk", "brisk", "jog", "run"]
+## how much of standing, walk, brisk walk, jog and run is mixed at this speed
 static func weights(v: float) -> Array:
-	var a := 1.29; var b := 1.65; var c := 3.44
-	if v <= a: return [1.0 - smoothstep(0.0, a, v), smoothstep(0.0, a, v), 0.0, 0.0]
-	if v <= b: var k := (v - a) / (b - a); return [0.0, 1.0 - k, k, 0.0]
-	var k2 := smoothstep(b, c * 0.92, v); return [0.0, 0.0, 1.0 - k2, k2]
+	var o := [0.0, 0.0, 0.0, 0.0, 0.0]; var sp := [0.0, 1.36, 1.59, 2.68, 3.42]
+	if v >= 3.42: o[4] = 1.0; return o
+	for i in 4:
+		if v < sp[i + 1]:
+			var k: float = (v - sp[i]) / (sp[i + 1] - sp[i])
+			if i != 1: k = k * k * (3.0 - 2.0 * k)
+			o[i] = 1.0 - k; o[i + 1] = k; return o
+	return o
 static func stride(v: float) -> float:
 	if MO.is_empty(): return 1.4
-	var W := weights(v); return maxf(0.55, W[0] * 0.75 + W[1] * float(MO.walk.stride) + W[2] * float(MO.brisk.stride) + W[3] * float(MO.run.stride) * maxf(1.0, pow(v / 3.44, 0.6)))
+	var W := weights(v); var o: float = W[0] * 0.8
+	for i in 4: o += W[i + 1] * float(MO[CYCLES[i]].stride)
+	return maxf(0.55, o * (maxf(1.0, pow(v / 3.42, 0.6)) if v > 3.42 else 1.0))
 static func bump(p: float, c: float, w: float) -> float:
 	var d := fposmod(p - c + 0.5, 1.0) - 0.5
 	return exp(-d * d / (2.0 * w * w))
@@ -174,8 +185,9 @@ func rz(a: float) -> Quaternion: return Quaternion(Vector3.BACK, deg_to_rad(a))
 
 func _pose(dt: float) -> void:
 	_model.scale = Vector3.ONE * lerpf(1.0, fit, sit)
+	if clip != "" and dt > 0.0: clip_t += dt; if clip_t >= float(MO[clip].dur): clip = ""
 	t += dt; _v = lerpf(_v, speed, clampf(dt * 11.0, 0.0, 1.0)) if dt > 0.0 else speed
-	var v := absf(_v); var W := weights(v); var walk: float = 1.0 - W[0]; var run: float = W[3]
+	var v := absf(_v); var W := weights(v); var walk: float = 1.0 - W[0]; var run: float = W[4] + W[3] * 0.55
 	phase = fposmod(phase + dt * _v / stride(v), 1.0)
 	var L := {}; var idl: float = W[0]; var breathe := sin(t * 1.5); var shift := sin(t * 0.31) * 0.7 + sin(t * 0.13 + 1.0) * 0.5
 	# lean into turns like a real runner
@@ -189,21 +201,24 @@ func _pose(dt: float) -> void:
 		L["shoulder." + s] = rz(sg * (-1.0 + breathe * 0.5)); L["upperarm." + s] = rx(2.0 + breathe * 0.6) * rz(sg * 7.0) * ry(sg * -16.0); L["forearm." + s] = rx(-15.0 + breathe * 0.8) * rz(sg * -4.0)
 	# blend the captured cycles on top, all of them start on the left heel strike
 	if walk > 0.002:
-		var names := ["walk", "brisk", "run"]
 		for b in MO.walk.bones:
 			var q := Quaternion.IDENTITY; var acc := 0.0
-			for i in 3:
+			for i in 4:
 				var w: float = W[i + 1]
 				if w <= 0.001: continue
-				var c: Array = MO[names[i]].bones[b]; var n: int = c.size(); var f := phase * n; var k := int(f) % n; var r: Quaternion = c[k].slerp(c[(k + 1) % n], f - floorf(f))
+				var c: Array = MO[CYCLES[i]].bones[b]; var n: int = c.size(); var f := phase * n; var k := int(f) % n; var r: Quaternion = c[k].slerp(c[(k + 1) % n], f - floorf(f))
 				acc += w; q = r if acc == w else q.slerp(r, w / acc)
 			L[b] = L.get(b, Quaternion.IDENTITY).slerp(q, walk)
 		L["hips"] = rz(-_lean) * L["hips"]
 	L["neck"] = L["neck"] * ry(head_yaw * 0.4); L["head"] = L["head"] * ry(head_yaw * 0.6) * rx(sin(t * 9.0) * talk * 2.5)
 	for s in ["L", "R"]:
 		var sg2 := 1.0 if s == "L" else -1.0
-		L["hand." + s] = rx(-3.0); L["fingers." + s] = rz(-sg2 * lerpf(17.0, 46.0, run)); L["tips." + s] = rz(-sg2 * lerpf(25.0, 54.0, run)); L["thumb." + s] = rz(-sg2 * 10.0)
+		L["hand." + s] = rx(-3.0); L["fingers." + s] = rz(-sg2 * lerpf(26.0, 58.0, run)); L["tips." + s] = rz(-sg2 * lerpf(34.0, 66.0, run)); L["thumb." + s] = rz(-sg2 * lerpf(12.0, 24.0, run))
 		L["toes." + s] = rx(-22.0 * bump(fposmod(phase + (0.0 if s == "L" else 0.5), 1.0), 0.55 if run < 0.5 else 0.36, 0.06) * walk)
+	var ck := 0.0
+	if clip != "":   # jumps are captured from a real jump, eased in and out
+		var c: Dictionary = MO[clip]; ck = smoothstep(0.0, 0.10, clip_t) * (1.0 - smoothstep(float(c.dur) - 0.24, float(c.dur), clip_t)); var f := clampf(clip_t / float(c.dur), 0.0, 0.9999) * (int(c.n) - 1); var i := int(f)
+		for b in c.bones: L[b] = L.get(b, Quaternion.IDENTITY).slerp(c.bones[b][i].slerp(c.bones[b][i + 1], f - i), ck)
 	if emote_t > 0.0:
 		emote_t -= dt; var k := clampf(minf(emote_t, 0.35) / 0.35, 0.0, 1.0)
 		match emote:
@@ -230,12 +245,17 @@ func _pose(dt: float) -> void:
 	var low := 9.0; var pos := _fk(hp)
 	for s in ["L", "R"]:
 		var a: Vector3 = pos["foot." + s]; var q2: Quaternion = G["foot." + s]; low = minf(low, minf((a + q2 * Vector3(0, -B["foot." + s].y, -0.05)).y, (a + q2 * Vector3(0, -B["foot." + s].y, 0.125)).y))
-	hp.y -= low
+	hp.y -= low; var planted := hp.y
 	if run > 0.01:   # the flight phase of a run comes from the captured hip height
 		var bb: Array = MO.run.bob; var bf := phase * bb.size(); var bi := int(bf) % bb.size(); var lo_: float = bb.min(); hp.y = lerpf(hp.y, maxf(hp.y, _stand + (lerpf(bb[bi], bb[(bi + 1) % bb.size()], bf - floorf(bf)) - lo_) - 0.055), run)
-	else: _stand = lerpf(_stand, hp.y, 0.1) if _stand > 0.0 else hp.y
+	elif clip == "": _stand = lerpf(_stand, hp.y, 0.1) if _stand > 0.0 else hp.y
+	if clip != "":
+		var c2: Dictionary = MO[clip]; var u := clip_t / float(c2.dur); var f2 := clampf(u, 0.0, 0.9999) * (int(c2.n) - 1); var i2 := int(f2); var up: float = c2.up; var dn: float = c2.down
+		var air := smoothstep(up - 0.05, up + 0.05, u) * (1.0 - smoothstep(dn - 0.05, dn + 0.05, u)); hp.y = lerpf(planted, maxf(planted, _stand + lerpf(c2.hip[i2], c2.hip[i2 + 1], f2 - i2)), air)
 	var la: Array = MO.walk.lat; var lf := phase * la.size(); var li := int(lf) % la.size(); hp.x += lerpf(la[li], la[(li + 1) % la.size()], lf - floorf(lf)) * walk * (1.0 - run * 0.6) + shift * 0.012 * idl
+	if duck > 0.001 and sit < 0.999: for q in ["spine", "chest", "neck", "head", "shoulder.L", "shoulder.R", "upperarm.L", "upperarm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"]: G[q] = rx(duck * (14.0 if q == "spine" else 26.0)) * G[q]
 	if sit > 0.001: hp = _sit_pose(hp)
+	if not reach.is_empty(): _reach(hp)
 	for i in _order.size():
 		var n := _order[i]; var par: String = P[n]
 		skel.set_bone_pose_rotation(i, ((G[par].inverse() if par != "" else Quaternion.IDENTITY) * G[n]).normalized())
@@ -254,8 +274,8 @@ func _limb(up: String, lo: String, end: String, from: Vector3, to: Vector3, pole
 func _sit_pose(stand: Vector3) -> Vector3:
 	# the node origin sits at the hip point when seated
 	var k := smoothstep(0.0, 1.0, sit); var ln: float = seat_cfg.get("lean", -0.22); var bike: bool = seat_cfg.get("astride", false)
-	var hp := stand.lerp(Vector3(0, 0.09, 0), k)
-	var tr := {"hips": rx(rad_to_deg(ln) * 0.5 - (12.0 if not bike else 0.0)), "spine": rx(rad_to_deg(ln) * 0.8), "chest": rx(rad_to_deg(ln)), "neck": rx(rad_to_deg(ln) * 0.4), "head": rx(2.0) * ry(head_yaw + steer * -14.0)}
+	ln += duck * 0.55; var hp := stand.lerp(Vector3(0, 0.09, 0), k)
+	var tr := {"hips": rx(rad_to_deg(ln) * 0.5 - (12.0 if not bike else 0.0)), "spine": rx(rad_to_deg(ln) * 0.8), "chest": rx(rad_to_deg(ln)), "neck": rx(rad_to_deg(ln) * 0.4), "head": rx(2.0) * ry(head_yaw + steer * -16.0)}
 	for n in tr: G[n] = G[n].slerp(tr[n], k)
 	var pos := _fk(hp)
 	for s in ["L", "R"]:
@@ -265,10 +285,26 @@ func _sit_pose(stand: Vector3) -> Vector3:
 		G["foot." + s] = G["foot." + s].slerp(rx(-22.0 if not bike else 8.0), k); G["toes." + s] = G["foot." + s]
 		pos = _fk(hp)
 		var h: Vector3 = seat_cfg.get("hands", Vector3(0.17, 0.42, 0.46)); var c := Vector3(0, h.y, h.z); var off := Vector3(h.x * sg, 0, 0)
-		if seat_cfg.get("wheel", true): off = Quaternion(Vector3(0, 0.35, 1).normalized(), -steer * 1.5) * off
+		if seat_cfg.get("idle", false): pass
+		elif seat_cfg.get("wheel", true): off = Quaternion(Vector3(0, 0.45, 1).normalized(), -steer * 1.32) * off
 		else: off = Quaternion(Vector3.UP, -steer * 0.45) * off
 		_limb("upperarm." + s, "forearm." + s, "hand." + s, pos["upperarm." + s], hp + c + off, Vector3(sg * 0.7, -1.0, -0.25), k)
 		var fr: Quaternion = G["forearm." + s] * C["forearm." + s].inverse(); G["hand." + s] = fr * rx(-8.0) * C["hand." + s]; G["fingers." + s] = fr * rz(-sg * 62.0) * C["fingers." + s]; G["tips." + s] = fr * rz(-sg * 128.0) * C["tips." + s]; G["thumb." + s] = G["hand." + s]
 	return hp
 
+## places hands and feet on real points: door handles, the ground, the floor of a vehicle
+func _reach(hp: Vector3) -> void:
+	var inv := transform.affine_inverse(); var sc := _model.scale.x
+	for k: String in reach:
+		var w: float = clampf(reach[k][1], 0.0, 1.0)
+		if w <= 0.001: continue
+		var p: Vector3 = inv * (reach[k][0] as Vector3); p = Vector3(-p.x, p.y, -p.z) / sc; var s := k.right(1); var sg := 1.0 if s == "L" else -1.0; var pos := _fk(hp)
+		if k.begins_with("foot"):
+			p.y += float(B["foot." + s].y); _limb("thigh." + s, "shin." + s, "foot." + s, pos["thigh." + s], p, Vector3(sg * 0.18, 0.35, 1.0), w); G["foot." + s] = G["foot." + s].slerp(ry(sg * 6.0), w); G["toes." + s] = G["foot." + s]
+		else:
+			_limb("upperarm." + s, "forearm." + s, "hand." + s, pos["upperarm." + s], p, Vector3(sg * 0.6, -1.0, -0.4), w); var fr: Quaternion = G["forearm." + s] * C["forearm." + s].inverse()
+			G["hand." + s] = G["hand." + s].slerp(fr * C["hand." + s], w); G["fingers." + s] = G["fingers." + s].slerp(fr * rz(-sg * 40.0) * C["fingers." + s], w); G["tips." + s] = G["tips." + s].slerp(fr * rz(-sg * 85.0) * C["tips." + s], w); G["thumb." + s] = G["thumb." + s].slerp(G["hand." + s], w)
+func jump(running := false) -> bool:
+	if clip != "" or sit > 0.01: return false
+	clip = "leap" if running else "jump"; clip_t = 0.0; return true
 func play_emote(n: String, secs := 3.0) -> void: emote = n; emote_t = secs

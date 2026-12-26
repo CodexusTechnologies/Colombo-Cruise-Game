@@ -7,9 +7,9 @@ The game uses Godot 4.4.1 and GDScript. All models, textures and sounds are gene
 | `game/scripts/core` | Settings, materials and sound |
 | `game/scripts/world` | City streaming, sky and weather, road graph, traffic |
 | `game/scripts/actors` | Characters and vehicles |
-| `game/scripts/systems` | Catalogue, save data, purchases, activities |
+| `game/scripts/systems` | Catalogue, save data, purchases, activities, careers |
 | `game/scripts/net` | Local network play, text chat and voice chat |
-| `game/scripts/ui` | HUD, menus, shops, map and touch controls |
+| `game/scripts/ui` | HUD, menus, shops, phone, hands on tasks, map and touch controls |
 | `game/shaders` | Buildings, ground, water, sky, cloth, hair, foliage |
 | `game/assets/brands` | Logos, adverts, prints and product pictures of the family brands |
 | `game/tests` | Automated checks and the picture tool |
@@ -18,7 +18,7 @@ The game uses Godot 4.4.1 and GDScript. All models, textures and sounds are gene
 
 ## The city
 
-`tools/build_world.py` holds the latitude and longitude of 74 named main roads, the coastline, Beira Lake, the parks and 19 landmarks. They are projected to metres at 1:1 scale. The positions were entered by hand and are close approximations, not survey data. Small lanes and ordinary buildings are generated to fill the blocks between the real roads.
+`tools/build_world.py` holds the latitude and longitude of 74 named main roads, the coastline, Beira Lake, the parks and 35 landmarks. They are projected to metres at 1:1 scale. The positions were entered by hand and are close approximations, not survey data. Small lanes and ordinary buildings are generated to fill the blocks between the real roads.
 
 To make the map more exact, edit the coordinates in that file and run it again:
 
@@ -26,6 +26,21 @@ To make the map more exact, edit the coordinates in that file and run it again:
 pip install shapely mapbox_earcut numpy scipy opencv-python matplotlib pillow
 python tools/build_world.py
 ```
+
+## Landmarks and statues
+
+`tools/build_landmarks.py` builds each landmark, and `tools/holy.py` holds the eleven places of worship. Rebuild one with its name:
+
+```
+pip install scikit-image fast-simplification
+python tools/build_landmarks.py park_buddha
+```
+
+`tools/sculpt.py` shapes the statues as smooth solid forms. Head, hands and body are cut out separately so that eyelids, lips and fingers stay sharp, and creases carry a soft shade in the vertex colours. The function `park_parts` is measured from photographs of the Samadhi statue in Viharamahadevi Park.
+
+## Homes
+
+`homes.gd` lists every room and every piece of furniture, `home.gd` builds the room, and `designer.gd` is the screen for placing things. `tools/build_home.py` makes the models.
 
 ## Characters
 
@@ -48,7 +63,7 @@ All digital boards share two materials. `ad.gdshader` reads one large picture wi
 
 ## Movement
 
-`tools/build_motion.py` prepares walking, brisk walking and running loops from the CMU Graphics Lab Motion Capture Database. `person.gd` mixes them by speed so that the feet match the ground. `vehicle.gd` drives with a simple tyre model, a sprung body and wheels that stay on the road. `res://tests/handling.tscn` measures the steering of several vehicles to the left and to the right.
+`tools/build_motion.py` prepares walking, brisk walking, jogging and running loops and two jumps from the CMU Graphics Lab Motion Capture Database. `person.gd` mixes them by speed so that the feet match the ground. `vehicle.gd` drives with a simple tyre model, a sprung body and wheels that stay on the road. `res://tests/handling.tscn` measures the steering of several vehicles to the left and to the right.
 
 ## Local network play
 
@@ -67,3 +82,23 @@ godot --headless --path game --fixed-fps 60 res://tests/run_tests.tscn
 ```
 
 `res://tests/net_peer.tscn` checks a real session. Start it once with `-- host` and once with `-- join`.
+
+## Careers and the phone
+
+`careers.gd` is a plain table: eleven businesses, five ranks and fifty five jobs. `activities.gd` turns a job into steps such as go, play, photo, collect and drive, and pays at the end. To add a job, add one line to the table. The hands on tasks live in `minigame.gd`, one function each, and end with a score from 0 to 1. `phone.gd` draws the phone, one function per app.
+
+## Getting in and out
+
+`boarding.gd` moves a person step by step: round the vehicle, hand to the handle, door, first foot, seat, second foot, door closed. Feet and hands are placed with inverse kinematics on points stored with each vehicle in `vehicles.json`. Drivers and passengers share the same code.
+
+## The interface
+
+`tools/build_icons.py` draws every icon and the EWOWE product pictures. `ui.gd` holds colours, buttons and panels, `bits.gd` the living parts such as the level badge, sky dial, compass and price tags.
+
+## Mac downloads
+
+`tools/build_mac.py` makes one file for Apple silicon and one for Intel, so that each stays below the size limit for files on GitHub.
+
+## Checks
+
+`run_tests.tscn` plays through driving, challenges, all fifty five jobs, the phone, every shop and getting in and out of each kind of vehicle. `shake.tscn` measures how steady a vehicle looks on screen under an uneven frame rate. `film.tscn` checks that the cars on the start screen keep all wheels on the road.

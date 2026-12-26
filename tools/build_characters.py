@@ -58,6 +58,9 @@ def build(sex):
     v = V0.copy(); 
     target(v, f"macrodetails/universal-{sex}-young-averagemuscle-averageweight", 1.0)
     for e, w in (("caucasian", .5), ("asian", .2), ("african", .3)): target(v, f"macrodetails/{e}-{sex}-young", w)
+    for e, w in (("caucasian", .5), ("asian", .2), ("african", .3)):   # a relaxed, friendly face
+        for t_, k_ in (("mouth-corner-puller", .42), ("eyebrows-left-inner-up", .30), ("eyebrows-right-inner-up", .30), ("eyebrows-left-up", .18), ("eyebrows-right-up", .18)): target(v, f"expression/units/{e}/{t_}", w*k_)
+    for sd_ in "lr": target(v, f"eyes/{sd_}-eye-scale-incr", .42)
     body, TI, HA, SK = F["body"], F["helper-tights"], F["helper-hair"], F["helper-skirt"]
     J = lambda n: v[RIG["joints"][n]].mean(0)
     B = {n: J(f"{s}____head") for n, _, s in BONES}; ground = v[np.unique(body)][:,1].min()
@@ -102,13 +105,13 @@ def build(sex):
     gs = lambda c, s: np.exp(-(((P-np.array(c))*[1,1,.6]/np.array(s))**2).sum(-1)); face = P[...,2] > hd[2]
     mir = np.stack([ax, P[...,1], P[...,2]], -1); gm = lambda c, s: np.exp(-(((mir-np.array(c))/np.array(s))**2).sum(-1))
     def mul(m, c): col[:] = col*(1-m[...,None])+col*np.array(c)*m[...,None]
-    mul(gm([eye[0]+.12, eye[1]-.48, eye[2]+.1], [.32,.26,.6])*.2, (1.12,.86,.82)); mul(gs([0,mouth[1]+.42,mouth[2]+.25],[.2,.16,.4])*.12, (1.08,.88,.84)); mul(gm([eye[0],eye[1]-.02,eye[2]+.2],[.26,.15,.35])*.45, (.62,.55,.56))
-    lip = np.clip(1.35-np.sqrt((ax/.29)**2+((P[...,1]-mouth[1]+.0+.03*(ax/.27)**2)/(.082 if sex == "male" else .078))**2)*1.05, 0, 1)*face*(P[...,2] > mouth[2]-.4); lip = np.clip(lip*2.2, 0, 1); mul(lip*.85, (.86,.56,.55) if sex == "male" else (.92,.46,.48))
-    seam = np.exp(-((P[...,1]-mouth[1]+.0+.02*(ax/.27)**2)/.012)**2)*(ax < .26)*face; mul(seam*.7, (.35,.25,.25))
+    mul(gm([eye[0]+.12, eye[1]-.48, eye[2]+.1], [.32,.26,.6])*.2, (1.12,.86,.82)); mul(gs([0,mouth[1]+.42,mouth[2]+.25],[.2,.16,.4])*.12, (1.08,.88,.84)); mul(gm([eye[0],eye[1]-.02,eye[2]+.2],[.24,.14,.35])*.24, (.70,.60,.60))
+    lip = np.clip(1.30-np.sqrt((ax/.265)**2+((P[...,1]-mouth[1]-.030*(ax/.27)**2)/(.066 if sex == "male" else .072))**2)*1.05, 0, 1)*face*(P[...,2] > mouth[2]-.4); lip = np.clip(lip*2.2, 0, 1); mul(lip*.70, (.82,.64,.62) if sex == "male" else (.93,.58,.58))
+    seam = np.exp(-((P[...,1]-mouth[1]-.034*(ax/.27)**2)/.012)**2)*(ax < .26)*face; mul(seam*.7, (.35,.25,.25))
     # brows drawn as fine strokes
-    bx = (ax-(eye[0]-.19))/.47; by = eye[1]+(.205 if sex == "male" else .225)+.075*np.sin(np.clip(bx,0,1)*2.2)-.05*np.clip(bx,0,1)**2; th = (.052 if sex == "male" else .034)*(1-.55*np.clip(bx,0,1)); st = np.sin((ax*1.0+(P[...,1]-by)*-.9)*230+g*1.2)*.5+.5
+    bx = (ax-(eye[0]-.19))/.47; by = eye[1]+(.205 if sex == "male" else .225)+.022+.048*np.sin(np.clip(bx,0,1)*2.5)-.055*np.clip(bx,0,1)**2; th = (.052 if sex == "male" else .034)*(1-.55*np.clip(bx,0,1)); st = np.sin((ax*1.0+(P[...,1]-by)*-.9)*230+g*1.2)*.5+.5
     br = np.exp(-((P[...,1]-by)/th)**4)*(1/(1+np.exp(-(bx+.0)*34)))*(1/(1+np.exp((bx-.98)*26)))*face*(P[...,2] > eye[2]-.45); mul(np.clip(br*(.55+.5*st),0,1)*.95, (.12,.10,.10))
-    lid = gm([eye[0],eye[1]+.075,eye[2]+.1],[.2,.022,.4]); mul(lid*.75, (.25,.2,.2)) 
+    ex_ = ax-eye[0]; ey_ = P[...,1]-eye[1]; fr_ = (P[...,2] > eye[2]-.3); lid = np.exp(-(ex_/.165)**6)*np.exp(-((ey_-.092+.9*ex_**2)/.018)**2)*fr_; mul(lid*(.60 if sex == "male" else .85), (.22,.17,.17)); low_ = np.exp(-(ex_/.15)**6)*np.exp(-((ey_+.090-.9*ex_**2)/.013)**2)*fr_; mul(low_*.35, (.45,.32,.30)); mul(gs([0,mouth[1]+.36,mouth[2]+.35],[.13,.035,.3])*.35, (.55,.42,.40))
     if sex == "male":   # stubble
         ch = np.clip(1.25-np.sqrt((ax/.72)**2+((P[...,1]-mouth[1]+.32)/.52)**2),0,1)*(P[...,1] < mouth[1]+.24)*(P[...,2] > hd[2]+.1); ch *= 1-np.clip(lip*1.5,0,1); mul(np.clip(ch*1.6,0,1)*(.30+.12*(g > .4)), (.42,.42,.46))
     for bone in ("fingers.L","fingers.R"): c = B[bone]; mul(np.exp(-(((P-c)/.35)**2).sum(-1))*.25, (1.05,.82,.78))
@@ -146,6 +149,9 @@ def build(sex):
         p[vi] += n[vi]*(off if np.isscalar(off) else off(v[vi], vi)[:,None]); base = p.copy()
         for _ in range(smooth): q = L_ @ p; p[vi] = np.where(rim[vi][:,None], p[vi]*.75+q[vi]*.25, p[vi]*.45+q[vi]*.55)
         if hem is not None: r_ = vi[rim[vi] & (np.abs(v[vi][:,1]-hem) < .75) & (np.abs(v[vi][:,0]) < 2.3)]; p[r_,1] = hem
+        if name.startswith("top_"):   # an even collar line
+            dr_ = {"top_tshirt":0,"top_shirt":-.08,"top_polo":-.1,"top_tank":.18,"top_sweat":-.06,"top_hoodie":-.12}[name]; r_ = vi[rim[vi] & (v[vi][:,1] > necky-.75) & (np.abs(v[vi][:,0]) < 1.05)]; cz_ = B["neck"][2]; p[r_,1] = necky+.12-dr_-(.35 if sex == "female" else .22)*np.clip((p[r_,2]-cz_)/.8, 0, 1)*1.3; k_ = vi[(~rim[vi]) & (v[vi][:,1] > necky-1.0)]
+            for _ in range(3): q = L_ @ p; p[k_] = p[k_]*.4+q[k_]*.6
         if extra: p[vi] = extra(p[vi], v[vi], vi)
         dd, j = bt.query(p[vi]); bn = N[bidx[j]]; dep = ((p[vi]-v[bidx[j]])*bn).sum(1); near = dd < 1.0; fix = np.where(near & (dep < minoff), minoff-dep, 0); p[vi] += bn*fix[:,None]
         n2 = normals(p, f); uv = np.stack([np.arctan2(p[:,0], p[:,2]+.3)*1.6*(np.abs(p[:,0]) < 2.6)+p[:,0]*(np.abs(p[:,0]) >= 2.6), p[:,1]], 1)*uvs
@@ -168,16 +174,16 @@ def build(sex):
         else:
             for sd_ in (1, -1): m_ = p[:,0]*sd_ > 0; cx_ = np.interp(p[:,1], [B["foot.L"][1], B["shin.L"][1], B["thigh.L"][1]], [abs(B[q][0]) for q in ("foot.L", "shin.L", "thigh.L")]); cz_ = np.interp(p[:,1], [B["foot.L"][1], B["shin.L"][1], B["thigh.L"][1]], [B[q][2] for q in ("foot.L", "shin.L", "thigh.L")]); cl[m_, 2] = (np.abs(np.arctan2(p[:,2]-cz_, p[:,0]*sd_-cx_))/np.pi)[m_]
         emit(name, P2, N2, np.concatenate([f, np.array(hem)]) if hem else f, W2, U2, uv2=np.concatenate([u2, u2[rv]]), col=np.concatenate([cl, cl[rv]]))
-    trunk = np.isin(tk, ["hips","spine","chest","shoulder","neck"]); fem = sex == "female"
+    isarm = np.isin(tk, ["upperarm","forearm","hand","fingers"]); trunk = np.isin(tk, ["hips","spine","chest","shoulder","neck"]); fem = sex == "female"
     coll = lambda drop: tc[:,1] < necky+.18-drop-(.35 if fem else .22)*np.clip((tc[:,2]-B["neck"][2])/.8, 0, 1)*(np.abs(tc[:,0]) < 1.0)
     loose = lambda lo, hi: (lambda q, vi: lo+.07*(np.abs(q[:,0]) > 2.0)+(hi-lo)*np.clip((B["chest"][1]-q[:,1])/(B["chest"][1]-hipy), 0, 1))
     legs = np.isin(tk, ["thigh","shin"]); lowtrunk = trunk & (tc[:,1] < B["spine"][1]+.35)
-    garment("top_tshirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.0)) | ((armt >= -.5) & (armt < .72))), loose(.12,.24), 10, .08, hem=hipy+.0)
-    garment("top_shirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy-.1) & coll(-.08)) | ((armt >= -.5) & (armt < 1.86))), loose(.14,.29), 12, .09, hem=hipy-.25)
-    garment("top_polo", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(-.1)) | ((armt >= -.5) & (armt < .62))), loose(.13,.24), 8, .08, hem=hipy+.0)
-    garment("top_tank", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.18)) | ((armt >= -.5) & (armt < .4))), loose(.08,.15), 8, .06, hem=hipy+.0)
-    garment("top_sweat", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.25) & coll(-.06)) | ((armt >= -.5) & (armt < 1.93))), loose(.19,.3), 13, .1, hem=hipy+.2)
-    garment("top_hoodie", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.15) & coll(-.12)) | ((armt >= -.5) & (armt < 1.93))), loose(.24,.38), 14, .1, hem=hipy+.05)
+    garment("top_tshirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.0)) | (isarm & (armt < .72))), loose(.12,.24), 10, .08, hem=hipy+.0)
+    garment("top_shirt", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy-.1) & coll(-.08)) | (isarm & (armt < 1.86))), loose(.14,.29), 12, .09, hem=hipy-.25)
+    garment("top_polo", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(-.1)) | (isarm & (armt < .62))), loose(.13,.24), 8, .08, hem=hipy+.0)
+    garment("top_tank", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.1) & coll(.18)) | (isarm & (armt < .4))), loose(.08,.15), 8, .06, hem=hipy+.0)
+    garment("top_sweat", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.25) & coll(-.06)) | (isarm & (armt < 1.93))), loose(.19,.3), 13, .1, hem=hipy+.2)
+    garment("top_hoodie", (((trunk | (tk == "thigh")) & (tc[:,1] > hipy+.15) & coll(-.12)) | (isarm & (armt < 1.93))), loose(.24,.38), 14, .1, hem=hipy+.05)
     ltr = lambda base, wide: (lambda q, vi: base+wide*np.clip((kneey+1.2-q[:,1])/(kneey+1.2-anky), 0, 1))
     waist = B["spine"][1]+.05
     garment("bot_trousers", ((legs & (tc[:,1] > anky-.02)) | (trunk & (tc[:,1] < waist))), ltr(.10,.26), 9, .055)
@@ -198,14 +204,14 @@ def build(sex):
         for sdn, sw in (("L", sd[i]), ("R", 1-sd[i])): Ws[i, BI[f"thigh.{sdn}"]] += q*sw*(1-kk_); Ws[i, BI[f"shin.{sdn}"]] += q*sw*kk_
     m = v[SK].mean(1)[:,1] > anky+.35; emit("bot_sarong", p, normals(p, SK), SK[m], Ws, np.stack([ph*1.7, p[:,1]], 1)*.45); print("skirt y", v[sv][:,1].min()-ground, v[sv][:,1].max()-ground)
     # hair shells over the scalp
-    hv = v-hc; th = np.abs(np.arctan2(hv[:,0], hv[:,2])); line = eye[1]+np.interp(th, np.radians([0,35,62,80,100,135,180]), [.70,.62,.36,.02,-.28,-.62,-.78] if sex == "male" else [.74,.62,.34,.06,-.25,-.7,-.95])
+    hv = v-hc; th = np.abs(np.arctan2(hv[:,0], hv[:,2])); line = eye[1]+np.interp(th, np.radians([0,18,36,50,62,74,84,100,118,150,180]), [.66,.70,.60,.40,.34,.10,-.02,-.22,-.44,-.50,-.52] if sex == "male" else [.72,.72,.62,.44,.32,.12,-.02,-.16,-.30,-.42,-.46])
     ear = v[np.unique(body)]; isb = np.zeros(len(v), bool); isb[bidx] = True; earm = (np.abs(v[:,0]) > np.interp(v[:,1]-eye[1], [-1,0,.4,1.2], [.55,.745,.77,.8])) & (np.abs(hv[:,2]) < .55) & (v[:,1] < eye[1]+.28)
-    s = np.clip((v[:,1]-line)/.16, 0, 1)*(~earm); s[v[:,1] < necky+.2] = 0; hf = body[(s[body].max(1) > 0) & (earm[body].sum(1) == 0) & (fc[:,1] > necky+.4)]
+    s = np.clip((v[:,1]-line)/np.interp(th, np.radians([0,70,110,180]), [.16,.16,.42,.50]), 0, 1)*(~earm); s[v[:,1] < necky+.2] = 0; hf = body[(s[body].max(1) > 0) & (earm[body].sum(1) == 0) & (fc[:,1] > necky+.4)]
     lay = 14; Hv, Hn, Hu, H2, Hf, Hw = [], [], [], [], [], []; L_, _ = lap(hf, len(v)); hb = v.copy(); hvi = np.unique(hf); sn = N.copy(); 
     for _ in range(6): q = L_ @ sn; sn[hvi] = q[hvi]; 
-    sn /= np.maximum(np.linalg.norm(sn, axis=1, keepdims=True), 1e-9); up = np.clip((v[:,1]-eye[1]-.3)/.8, 0, 1); ln = (.10+.24*up) if sex == "male" else (.08+.12*up); comb = np.array([0,-.10,-.16]) if sex == "female" else np.array([.05,.02,.10])
+    sn /= np.maximum(np.linalg.norm(sn, axis=1, keepdims=True), 1e-9); up = np.clip((v[:,1]-eye[1]+.05)/.95, 0, 1); up = up*up*(3-2*up); ln = (.035+.34*up*(1+.25*np.clip(hv[:,2]/1.0, -.4, 1))) if sex == "male" else (.05+.10*up); comb = np.array([0,-.10,-.30]) if sex == "female" else np.array([.16,-.05,.34])
     for i in range(lay):
-        t = i/(lay-1); Hv.append(v+sn*(.012+ln*t)[:,None]*np.maximum(s,.15)[:,None]+comb*(t*t)*(ln*2)[:,None]); Hn.append(sn); Hu.append(np.stack([th*np.sign(hv[:,0])*1.0, hv[:,1]+hv[:,2]*.8], 1)); H2.append(np.stack([np.full(len(v), t), s], 1)); Hf.append(hf+i*len(v)); Hw.append(W)
+        t = i/(lay-1); Hv.append(v+sn*(.012+ln*t)[:,None]*np.maximum(s,.15)[:,None]+comb*(t*t)*(ln*2)[:,None]); Hn.append(sn); Hu.append(np.stack([np.arctan2(hv[:,0], np.maximum(hv[:,1]+.55, .05)), hv[:,2]+hv[:,1]*.25], 1)); H2.append(np.stack([np.full(len(v), t), s], 1)); Hf.append(hf+i*len(v)); Hw.append(W)
     emit("hair_short", *map(np.concatenate, (Hv, Hn)), np.concatenate(Hf), np.concatenate(Hw), np.concatenate(Hu), np.concatenate(H2))
     if sex == "female":   # swept back into a ponytail made of tapered locks
         r = np.random.default_rng(11); Pv, Pf, Pu, P2_ = [], [], [], []; knot = np.array([0, eye[1]+.35, hd[2]-1.12]); tail = [knot, knot+[0,-.05,-.32], knot+[0,-.75,-.42], knot+[0,-1.7,-.30], knot+[0,-2.6,-.16], knot+[0,-3.1,-.10]]

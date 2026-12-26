@@ -13,8 +13,8 @@ def save(name, rgb, q=None):
     a = (np.clip(rgb, 0, 1)*255).astype(np.uint8); a = a[..., ::-1] if a.shape[-1] == 3 else a[..., [2,1,0,3]]; cv2.imwrite(os.path.join(T, name), a)
 def tint(v, lo, hi): return np.array(lo)[None,None]*(1-v[...,None]) + np.array(hi)[None,None]*v[...,None]
 N = 1024
-g = noise(N, [(512,1),(256,.8),(128,.3)], 1); l = noise(N, [(8,1),(16,.6),(32,.4)], 2)
-a = np.clip((g-.5)*1.5+.5, 0, 1); save("asphalt.png", tint(a*.55+l*.45, (.15,.15,.16), (.33,.33,.335))); save("asphalt_n.png", normal(g, 2.2))
+g = noise(N, [(512,1),(256,.8),(128,.3)], 1); l = noise(N, [(8,1),(16,.6),(32,.4)], 2); chips = np.clip((noise(N, [(512,1),(256,1.2)], 91)-.60)*9, 0, 1)
+a = np.clip((g-.5)*1.5+.5, 0, 1); save("asphalt.png", tint(np.clip(a*.55+l*.35+chips*.35-.04, 0, 1), (.13,.13,.135), (.38,.375,.365))); save("asphalt_n.png", normal(g*.8+chips*.5, 2.4))
 # paving slabs
 y, x = np.mgrid[0:N, 0:N]; s = 128; row = y//s; j = np.minimum((x+(row%2)*64) % s, y % s); j = np.minimum(j, np.minimum(s-1-(x+(row%2)*64) % s, s-1-y % s)); m = np.clip(j/4., 0, 1)
 idc = noise(8, [(8,1)], 5); pid = np.random.default_rng(3).random((8,9))[row, ((x+(row%2)*64)//s) % 8]
@@ -59,3 +59,12 @@ if len(sys.argv) > 2:
     ic = cv2.imread(sys.argv[1]); lg = cv2.imread(sys.argv[2], cv2.IMREAD_UNCHANGED); U = os.path.join(R, "ui"); os.makedirs(U, exist_ok=True)
     cv2.imwrite(os.path.join(U, "icon.png"), ic); cv2.imwrite(os.path.join(U, "codexus_logo.png"), lg); cv2.imwrite(os.path.join(U, "codexus_mark.png"), lg[:, :530])
     cv2.imwrite(os.path.join(U, "icon_1024.png"), cv2.resize(ic, (1024,1024), interpolation=cv2.INTER_CUBIC)); cv2.imwrite(os.path.join(U, "icon_192.png"), cv2.resize(ic, (192,192), interpolation=cv2.INTER_AREA)); fg = np.zeros((432,432,4), np.uint8); fg[...,3] = 255; fg[:,:,:3] = cv2.resize(ic,(432,432)); cv2.imwrite(os.path.join(U, "icon_fg.png"), fg)
+# wear shared by streets and walls. red cracks, green stains, blue drip streaks
+def voro(n, k, seed):
+    r = np.random.default_rng(seed); p = (np.stack(np.meshgrid(np.arange(k), np.arange(k)), -1)+r.random((k,k,2)))/k; Y, X = np.mgrid[0:n,0:n]/n; X = X+(noise(n,[(16,1),(32,.7),(128,.35)],seed+1)-.5)*.16; Y = Y+(noise(n,[(16,1),(32,.7),(128,.35)],seed+2)-.5)*.16
+    from scipy.spatial import cKDTree
+    q = np.concatenate([p.reshape(-1,2)+[a,b] for a in (-1,0,1) for b in (-1,0,1)]); d, _ = cKDTree(q).query(np.c_[X.ravel(),Y.ravel()], k=2); return (d[:,1]-d[:,0]).reshape(n,n)
+ck = np.exp(-(voro(N,5,41)/.0022)**1.0)*np.clip((noise(N,[(8,1),(16,.7)],43)-.42)*6,0,1); ck = np.maximum(ck, np.exp(-(voro(N,14,44)/.0016)**1.0)*np.clip((noise(N,[(8,1),(16,.8)],45)-.60)*9,0,1))
+st = np.clip((noise(N,[(8,1),(16,.8),(64,.5),(256,.25)],46)-.52)*4,0,1); rr = np.random.default_rng(47); dr = cv2.GaussianBlur(rr.random((N,N),np.float32),(0,0),sigmaX=2.2,sigmaY=90,borderType=cv2.BORDER_WRAP if False else cv2.BORDER_REFLECT); dr = (dr-dr.min())/(dr.max()-dr.min()); dr = np.clip((dr-.45)*2.6,0,1)*(.6+.4*noise(N,[(64,1),(256,.6)],48))
+save("wear.png", np.stack([np.clip(ck,0,1), st, dr], -1)); save("plaster_n.png", normal(noise(N,[(512,.8),(256,1),(64,.7),(16,.8)],49), 2.6))
+cn = noise(N,[(512,.7),(256,.8),(64,.5),(16,.8)],60); yy, xx = np.mgrid[0:N,0:N]; jn = np.minimum(np.minimum(xx%512, 511-xx%512), np.minimum(yy%512, 511-yy%512)); save("concrete.png", tint(np.clip(cn*1.2-.1,0,1), (.40,.39,.37), (.66,.65,.62))*(.45+.55*np.clip(jn/5.,0,1))[...,None])

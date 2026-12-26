@@ -5,13 +5,13 @@ class_name Stores
 ## accent, logo, sign colour behind the logo, wide artwork range, portrait artwork list
 const B := {
 	"vehicle_center": ["5a52ff", "motors", [0, 5], [17, 18, 19]], "customization_center": ["8a7bff", "motors", [0, 5], [17, 18, 19]],
-	"clothing_center": ["f4f4f4", "vagrona", [5, 7], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]], "property_center": ["00c8ff", "codexus", [30, 2], [23]],
+	"clothing_center": ["f4f4f4", "vagrona", [5, 7], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]], "property_center": ["4a5cff", "estates", [31, 1], []], "codexus": ["00c8ff", "codexus", [30, 1], [23]],
 	"electronics": ["ffe600", "electronics", [20, 2], [20]], "ewowe": ["9fd8ff", "ewowe", [17, 3], [20]], "flaventia": ["d8ff00", "flaventia", [12, 5], [12, 13, 14, 15, 16]],
 	"agro": ["f2e200", "agro", [22, 2], []], "publications": ["ffd400", "publications", [24, 2], []], "xivix": ["9a4dff", "xivix", [28, 2], [21]], "adlab": ["ff2a22", "adlab", [26, 2], [22]]}
-const SIZE := {"vehicle_center": [40.0, 24.0], "property_center": [34.0, 22.0], "clothing_center": [34.0, 22.0], "customization_center": [38.0, 24.0], "electronics": [32.0, 22.0], "ewowe": [34.0, 22.0], "flaventia": [32.0, 22.0], "agro": [32.0, 22.0], "publications": [32.0, 22.0], "xivix": [36.0, 24.0], "adlab": [32.0, 22.0]}
+const SIZE := {"vehicle_center": [40.0, 24.0], "property_center": [34.0, 22.0], "codexus": [34.0, 22.0], "clothing_center": [34.0, 22.0], "customization_center": [38.0, 24.0], "electronics": [32.0, 22.0], "ewowe": [34.0, 22.0], "flaventia": [32.0, 22.0], "agro": [32.0, 22.0], "publications": [32.0, 22.0], "xivix": [36.0, 24.0], "adlab": [32.0, 22.0]}
 static var live := {}   # node, people and vehicles by store
 
-static func brand(id: String) -> Array: return B.get(id, B.property_center)
+static func brand(id: String) -> Array: return B.get(id, B.codexus)
 static func over(id: String) -> Dictionary:
 	var c := Color(brand(id)[0]); return {"accent": Mats.std(c * 0.8, 0.35), "accent_glow": Mats.glow(c, 1.7)}
 
@@ -33,7 +33,7 @@ static func dress(g: Node3D, id: String) -> void:
 	# the digital wall and the logo
 	screen(g, Vector3(w * 0.225, ym, zf + 0.06), 0.0, minf(w * 0.46, 9.6), b[2], 0.31, false, 900.0)
 	var t: Texture2D = load("res://assets/brands/logo_%s.png" % b[1]); var r := t.get_size(); var lw := minf(w * 0.40, 4.3 * r.x / r.y); var lh := lw * r.y / r.x
-	if b[1] in ["codexus", "motors", "agro", "publications"]: var bk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(lw + 0.9, lh + 0.7, 0.1); bk.mesh = bm; bk.material_override = Mats.get_mat("panel_light" if b[1] == "codexus" else "panel_dark"); bk.position = Vector3(-w * 0.25, ym, zf + 0.02); g.add_child(bk)
+	if b[1] in ["codexus", "motors", "agro", "publications", "estates"]: var bk := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(lw + 0.9, lh + 0.7, 0.1); bk.mesh = bm; bk.material_override = Mats.std(Color("3f5fa8"), 0.4) if b[1] == "codexus" else Mats.get_mat("panel_dark"); bk.position = Vector3(-w * 0.25, ym, zf + 0.02); g.add_child(bk)
 	if b[1] == "codexus": pass
 	pane(g, Vector3(-w * 0.25, ym, zf + 0.12), 0.0, lw, lh, Mats.art("logo_%s.png" % b[1], 0.55, true), Rect2(0, 0, 1, 1), Vector2.ZERO, 900.0)
 	# back wall, side walls

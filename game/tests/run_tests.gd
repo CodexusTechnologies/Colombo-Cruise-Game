@@ -28,7 +28,7 @@ func brands() -> void:
 	for k in Catalog.GOODS: var g: Dictionary = Catalog.GOODS[k]; t("goods " + k, Catalog.STORES.has(g.shop) and City.meta.shops.any(func(q): return q.id == g.shop) and (g.pic[0] != "product" or ResourceLoader.exists("res://assets/brands/product_%d.png" % g.pic[1])))
 	for k in Catalog.CLOTHES:
 		var w: Dictionary = Catalog.CLOTHES[k].get("wear", {}); for q in ["f", "b"]: if w.has(q): t("artwork " + k, ResourceLoader.exists("res://assets/brands/wear_%s.png" % w[q]))
-	t("eleven family stores", City.meta.shops.size() == 11 and City.meta.shops.all(func(q): return Stores.B.has(q.id) and ResourceLoader.exists("res://assets/brands/logo_%s.png" % Stores.brand(q.id)[1])))
+	t("twelve family stores", City.meta.shops.size() == 12 and City.meta.shops.all(func(q): return Stores.B.has(q.id) and ResourceLoader.exists("res://assets/brands/logo_%s.png" % Stores.brand(q.id)[1])))
 	for v in Catalog.VEHICLES.values(): t("savion " + v.name, v.name.begins_with("Savion "))
 	var h := 0; for c in City.meta.chunks.values(): if c.has("halt"): h += int(c.halt[1]) / 4
 	t("bus halts with panels", h > 150)
@@ -68,7 +68,9 @@ func play() -> void:
 	money = Profile.d.money; m.car.global_position = m.acts.cur.pos; m.car.rotation.y = m.acts.cur.yaw; m.car.speed = 0.0; await frames(130); t("parking paid", Profile.stat("parks") == 1.0 and Profile.d.money > money)
 	# passenger ride
 	var r: String = m.acts.ride(); t("ride starts", r == ""); 
-	if r == "": money = Profile.d.money; m.car.global_position = m.acts.cur.pos; m.car.speed = 0; await frames(5); t("picked up", m.acts.cur.get("stage", 0) == 1); m.car.global_position = m.acts.cur.drop; await frames(5); t("ride paid", Profile.stat("rides") == 1.0 and Profile.d.money > money)
+	if r == "":
+		money = Profile.d.money; m.car.global_position = m.acts.cur.pos; m.car.speed = 0; await frames(5); for _i in 900: if m.acts.cur.get("stage", 1) == 0: await frames(1)
+		t("picked up and seated", m.acts.cur.get("stage", 0) == 1 and is_instance_valid(m.acts.cur.who) and m.acts.cur.who.get_parent() == m.car.body and m.acts.cur.who.sit == 1.0); m.hold = false; m.car.global_position = m.acts.cur.drop; await frames(5); t("ride paid", Profile.stat("rides") == 1.0 and Profile.d.money > money)
 	# discovery and photo
 	Profile.d.found = []; m.leave_now(); m.body.global_position = City.ll(6.9155, 79.8632); await frames(5); t("discovery", Profile.d.found.has("town_hall")); money = Profile.d.money; var th: Dictionary = Activities.landmark("town_hall"); m.photo = true; m.set_process(false); m.cam.fov = 60; m.cam.look_at_from_position(Vector3(th.x, 1.7, th.z + 95.0), Vector3(th.x, 15, th.z)); m.acts.photo(m.cam); t("photo paid", Profile.d.money > money); m.photo = false; m.set_process(true)
 	m.sky.hour = 12.0; m.sky.update(0.0); t("day", m.sky.night < 0.05 and m.sky.sun.visible); m.sky.hour = 23.0; m.sky.update(0.0); t("night", m.sky.night > 0.95 and not m.sky.sun.visible)
@@ -76,3 +78,61 @@ func play() -> void:
 	m.traffic.set_process(true); await frames(420); t("traffic appears", m.traffic.cars.size() > 4); t("people appear", m.traffic.folk.size() > 3); var mv := 0; for a in m.traffic.cars: if a.v.speed > 1.0: mv += 1
 	t("traffic moves", mv >= 2); for s in ["menu_map", "menu_journal", "menu_garage", "menu_look", "menu_homes", "menu_multi", "menu_settings", "menu_help", "menu_credits", "shop_vehicle_center", "shop_property_center", "shop_clothing_center", "shop_customization_center", "shop_electronics", "shop_ewowe", "shop_flaventia", "shop_agro", "shop_publications", "shop_xivix", "shop_adlab", "home_pettah_room", "welcome"]: m.ui.open(s); await frames(2); t("screen " + s, m.ui.scr != null and m.ui.scr.get_child_count() > 1)
 	m.ui.close_all()
+	await careers(); await seats()
+## every job of every business is started, walked through and paid
+func careers() -> void:
+	await homes_test()
+	t("eleven careers", Careers.ORDER.size() == 11 and Careers.B.size() == 11); m.traffic.set_process(false); m.traffic.clear(); m.leave_now(); Profile.d.rep = {}
+	t("rank lock", m.acts.work("xivix", "x5") != "" and m.acts.cur.is_empty()); t("unknown job", m.acts.work("xivix", "zz") != "")
+	for b in Careers.ORDER:
+		t("store of " + b, City.meta.shops.any(func(q): return q.id == b)); t("five jobs " + b, Careers.B[b].jobs.size() == 5)
+		for j in Careers.B[b].jobs:
+			Profile.d.rep[b] = Careers.STEP[4]; m.hold = false; var money: int = Profile.d.money; var jobs := Profile.stat("jobs"); var r: String = m.acts.work(b, j.id); t("starts " + j.name, r == ""); var guard := 0
+			if j.kind == "drive": m.car.speed = 0.0; m.sit_in()
+			while m.acts.cur.get("kind", "") == "job" and guard < 60:
+				guard += 1; var s: Dictionary = m.acts.cur.steps[m.acts.cur.i]
+				match s.k:
+					"play": m.body.global_position = s.pos; t("prompt " + j.name, m.acts.job_prompt() != ""); m.acts.cur.score.append(0.9); m.acts.next_step()
+					"photo": m.acts.cur.score.append(0.9); m.acts.next_step()
+					"collect": for q in s.pts: m.body.global_position = Vector3(q.x, 0.1, q.z); m.acts.tick(0.016)
+					"drive": m.car.global_position = s.pos; m.car.speed = 0.0; m.acts.tick(0.016)
+					_: m.body.global_position = s.pos; if m.in_car: m.car.global_position = s.pos; m.car.speed = 0.0
+				if s.k == "go": m.acts.tick(0.016)
+			t("paid " + j.name, m.acts.cur.is_empty() and Profile.d.money > money and Profile.stat("jobs") == jobs + 1.0); if m.in_car: m.leave_now()
+	Profile.d.rep = {"flaventia": 58}; Careers.add("flaventia", 5); t("rank up", Careers.rank("flaventia") == 2); t("rank lowers prices", Profile.price("juice_7") == 115); t("wage grows", Careers.wage("flaventia", Careers.job("flaventia", "f1")) > 520)
+	for k in MiniGame.NAME: m.ui.play(k, 5, "ewowe", func(_s): pass); await get_tree().process_frame; await get_tree().process_frame; t("task " + k, m.ui.scr.find_children("*", "MiniGame", true, false).size() == 1 or m.ui.scr.get_child_count() > 1)
+	m.ui.close_all(); m.ui.open("phone"); for a in ["home", "calls", "texts", "jobs", "gallery", "bank", "store", "music", "weather", "calc"]: m.ui.phone.go(a); await get_tree().process_frame; t("phone " + a, m.ui.phone.screen.get_child_count() > 0)
+	for w in Careers.ORDER + ["Kamal, taxi", "CT Motors roadside", "Amma"]: m.ui.phone.go("talk", [w, "offer"]); await get_tree().process_frame
+	Phone.ring = {"who": "adlab", "left": 5.0, "beep": 1.0}; m.ui.phone.go("incoming"); await get_tree().process_frame; Phone.miss(); t("missed call leaves a message", Profile.d.texts[0][0] == "adlab" and Phone.ring.is_empty()); m.ui.close_all()
+	t("ewowe range", Catalog.GOODS.values().filter(func(g): return g.shop == "ewowe").size() >= 18); for g in Catalog.GOODS.values(): if g.pic[0] == "item": t("picture " + g.name, ResourceLoader.exists("res://assets/brands/item_%s.png" % g.pic[1]))
+	m.body.global_position = City.ll(6.9256, 79.8455); m.me.jump(false); await frames(20); t("jump", m.me.clip == "jump"); await frames(90); t("lands", m.me.clip == "")
+## getting in and out of every kind of vehicle, and nobody's head through a roof
+func seats() -> void:
+	m.city.focus = m.car.global_position; m.city.stream(true)
+	for id in ["punchi_tuk", "monsoon", "samanala", "cityline", "comet", "yala"]:
+		m.use_vehicle(id); if m.in_car: m.leave_now()
+		m.body.global_position = m.car.to_global(Vector3(-2.6, 0, 3.0)); m.get_in(); var g := 0
+		while m.busy and g < 1800: g += 1; await get_tree().process_frame
+		t("sits in " + id, m.in_car and m.me.sit == 1.0 and m.me.position.distance_to(m.car.seat_pos()) < 0.05)
+		var hb: int = m.me.skel.find_bone("head"); var top: float = (m.car.body.global_transform.affine_inverse() * m.me.skel.global_transform * m.me.skel.get_bone_global_pose(hb)).origin.y + 0.21; if m.car.info.kind != "bike": t("head below the roof of %s (%.2f of %.2f)" % [id, top, m.car.info.size[1]], top < float(m.car.info.size[1]) - 0.02)
+		m.get_out(); g = 0; while m.busy and g < 1800: g += 1; await get_tree().process_frame
+		t("leaves " + id, not m.in_car and m.me.get_parent() == m.body and m.me.reach.is_empty())
+
+func homes_test() -> void:
+	var keep: Dictionary = Profile.d.duplicate(true); Profile.d.money = 200000; Profile.d.xp = 60000; Profile.d.homes = ["bamba_flat"]; Profile.d.rooms = {}; Profile.d.stock = {}; Profile.d.given = []
+	for id in Homes.F: t("model and picture of " + id, ResourceLoader.exists("res://assets/models/home/%s.glb" % id) and ResourceLoader.exists("res://assets/brands/home_%s.png" % id) and Homes.price_of(id) > 0 and Homes.name_of(id) != "")
+	for id in Catalog.PROPERTIES: t("rooms of " + id, Homes.SHELL.has(id) and ResourceLoader.exists("res://assets/brands/estate_%s.jpg" % id))
+	var cash: int = Profile.d.money; t("buy furniture", Homes.buy("sofa") == "" and Homes.stock("sofa") == 1 and Profile.d.money < cash); Profile.d.money = 0; t("no money no sofa", Homes.buy("sofa") != "" and Homes.stock("sofa") == 1); Profile.d.money = 200000
+	m.enter_home("bamba_flat"); var n := 0
+	while (not m.home or m.busy) and n < 900: n += 1; await get_tree().process_frame
+	t("inside the home", m.home != null and absf(m.body.global_position.y - m.home.global_position.y) < 0.5)
+	if not m.home: Profile.d = keep; return
+	var h: HomeIn = m.home; m.ui.open("design"); h.hold_item("sofa"); h.ghost_rot = 0; var f := h.fit("sofa", Vector3(-1.6, 0, 0.0), 0); h.ghost.position = f[0]; h.ghost_ok = f[2]; t("sofa fits", f[2]); t("place it", h.place() and Homes.stock("sofa") == 0 and h.data.items.size() == 1); t("no two things in one spot", not h.fit("armchair", Vector3(-1.6, 0, 0.0), 0)[2]); t("lamp needs a table", not h.fit("table_lamp", Vector3(0, 0, 2.0), 0)[2]); t("stays inside the walls", absf(h.fit("rug", Vector3(40, 0, 0), 0)[0].x) < h.W * 0.5)
+	t("comfort counts", Homes.comfort("bamba_flat") > 0); h.hold_item("sofa", 0); h.store_ghost(); t("store it away", h.data.items.is_empty() and Homes.stock("sofa") == 1); m.ui.close_all(); await get_tree().create_timer(0.6).timeout; t("designer closes", not h.design)
+	m.leave_home(); n = 0
+	while (m.home or m.busy) and n < 2000: n += 1; await get_tree().process_frame
+	t("outside again", m.home == null and m.car.visible and m.body.global_position.y < 2.0); t("clothes fit the body", not Catalog.fits("sarong", "female") and Catalog.fits("polo", "female") and not Catalog.fits("v_blush", "male"))
+	for l in City.meta.landmarks:
+		var bad := 0; for e in Roads.E: if e.w > 7.0: for q in e.p: var o := Vector2(q.x - l.x, q.y - l.z).rotated(deg_to_rad(l.rot)); if absf(o.x) < l.w * 0.5 - 4.0 and absf(o.y) < l.d * 0.5 - 4.0: bad += 1
+		t("no road through " + l.id, bad == 0)
+	Profile.d = keep

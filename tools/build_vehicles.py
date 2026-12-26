@@ -161,7 +161,8 @@ def swheel(r=.18):
 
 def car(name, c):
     L, W, H = c["L"], c["W"], c["H"]; r, tw = c["r"], c.get("tw", .22); zf, zr = -L/2 + c["fo"], L/2 - c["ro"]; hw = W/2; sill = c["sill"]
-    top = interp([(z*L/2, y) for z, y in c["top"]]); pl = interp([(z*L/2, w*hw) for z, w in c["plan"]]); low = interp([(-L/2, c["lip"]), (-L/2+.35, sill+.02), (zf+r+.2, sill), (zr-r-.2, sill), (L/2-.3, sill+.04), (L/2, c["lip"]+.08)])
+    k_ = c.get("blunt", .62); c = dict(c, plan=[(z, 1-(1-w)*(k_ if abs(z) > .85 else .85)) for z, w in c["plan"]], n=c.get("n", 4.6)+.9)
+    top = interp([(z*L/2, y) for z, y in c["top"]]); pl = interp([(z*L/2, w*hw) for z, w in c["plan"]]); lip = min(c["lip"], sill+.03); low = interp([(-L/2, lip+.03), (-L/2+.35, sill+.005), (zf+r+.2, sill), (zr-r-.2, sill), (L/2-.3, sill+.02), (L/2, lip+.07)])
     ar = r + c.get("agap", .055)
     def ylow(z):
         y = float(low(z))
@@ -170,18 +171,21 @@ def car(name, c):
             if d < ar: y = max(y, r + math.sqrt(ar*ar-d*d))
         return y
     B = Body(); ends = 1-np.cos(np.linspace(0, pi/2, 14)); Zs = sorted(set(np.round(np.concatenate([-L/2+ends*.42, np.arange(-L/2+.42, L/2-.42, .045), L/2-ends*.42] + [wz + ar*np.cos(np.linspace(0, pi, 33)) for wz in (zf, zr)] + [[wz+s*ar*1.0005 for wz in (zf, zr) for s in (-1,1)]]), 5)))
-    NP = 30; ph = np.linspace(0, 1, NP); n = c.get("n", 4.6); cr = c.get("crease", .035); fl = c.get("flare", .03)
+    NP = 30; ph = np.linspace(0, 1, NP); n = c.get("n", 4.6); cr = c.get("crease", .035)*.62; fl = c.get("flare", .03)*.75
     def sect(z):
         yl, T, w = ylow(z), float(top(z)), float(pl(z)); T = max(T, yl+.02); base = float(low(z)); out = []
         for q in ph:
             f = q*pi/2; x = w*max(0, cos(f))**(2/n); y = yl + (T-yl)*max(0, sin(f))**(2/n)
-            v = (y-base)/max(.05, T-base); x -= cr*max(0, .42-v)**1.5*2.2*(w/hw) ; x += .012*math.exp(-((v-.72)/.05)**2)*(w/hw)
-            for wz in (zf, zr): d = math.hypot(z-wz, y-r); x += fl*math.exp(-((d-ar)/.16)**2)*(1 if y < T-.05 else 0)*(cos(f) > .2)
+            v = (y-base)/max(.05, T-base); x -= cr*max(0, .42-v)**1.5*2.2*(w/hw) ; x += (.013*max(0, 1-abs(v-.70)/.10)**1.5 - .006*math.exp(-((v-.56)/.07)**2) + .008*max(0, 1-abs(v-.13)/.06))*(w/hw)
+            for wz in (zf, zr): d = math.hypot(z-wz, y-r); x += fl*math.exp(-((d-ar)/.105)**2)*(1 if y < T-.05 else 0)*(cos(f) > .2)
             y += c.get("crown", .03)*(1-(x/hw)**2)*(q > .5)*(abs(z) < L/2-.02)
             out.append((x, y, z))
         return out
     G = np.array([sect(z) for z in Zs]); G[:,-1,0] = 0
-    B.grid(G, "paint"); B.grid(G[::-1]*[-1,1,1], "paint"); bodytris = B.t.copy()
+    B.grid(G, "paint"); B.grid(G[::-1]*[-1,1,1], "paint")
+    for g_, fr_ in ((G[0], 1), (G[-1], 0)):   # close the nose and the tail
+        X_ = np.stack([g_*[k_,1,1]+[0,0,(.0 if fr_ else 0)] for k_ in np.linspace(-1, 1, 15)]); B.grid(X_ if fr_ else X_[::-1], "grille" if fr_ else "trim")
+    bodytris = B.t.copy()
     # cabin
     g0, g1 = c["cab"][0][0]*L/2, c["cab"][-1][0]*L/2; roof = interp([(z*L/2, y) for z, y in c["cab"]]); Zc = np.concatenate([g0+(1-np.cos(np.linspace(0,pi/2,12)))*.25, np.arange(g0+.25, g1-.2, .035), g1-(1-np.cos(np.linspace(pi/2,0,10)))*.2])
     tb, nn = c.get("tumble", .2), c.get("nc", 3.4); wc = c.get("wc", .93); q2 = np.linspace(0, 1, 40); C = []
@@ -193,16 +197,25 @@ def car(name, c):
         C.append(row)
     C = np.array(C); C[:,-1,0] = 0; m1 = len(B.t); rf = c.get("roof", "paint"); B.grid(C, rf); B.grid(C[::-1]*[-1,1,1], rf); cab = B.t[m1:].copy()
     m = Mesh(); win = [rnd([(z*L/2, y) for y, z in [(b, a) for a, b in w]]) for w in c["windows"]]
+    door, pdoor = Mesh(), Mesh(); pk = 1 if len(c["doors"]) > 2 and len(win) > 1 else 0
     # note: side polygons are (z,y); ray wants axes (1,2) = (y,z)
     yz = lambda p: np.array(p)[:, ::-1]
     for w in win:
-        for sg in (1, -1): B.cut(yz(shrink(w, .012)), 0, sg, rf)
-        decal(m, B, "glass_car", yz(w), 0, 1, -.002, cab, 8); ring(m, B, "trim", yz(w), .02, .022, 0, 1, .004, cab)
+        for sg in (1, -1): B.cut(yz(shrink(w, .034)), 0, sg, rf)
+        for sg in (1, -1):   # the driver's window and the left passenger window belong to their doors
+            k_ = next(i for i, q in enumerate(win) if q is w); dst = door if (sg > 0 and k_ == 0) else (pdoor if (sg < 0 and k_ == pk) else m)
+            decal(dst, B, "glass_car", yz(w), 0, sg, -.002, cab, 8, False); ring(dst, B, "trim", yz(w), .052, .012, 0, sg, .013, cab, False)
     for key, sg in (("ws", -1), ("rw", 1)):
         if key not in c: continue
-        (xb, yb), (xt, yt) = c[key]; yt -= .012; w = rnd([(xb, yb), (xt, yt-.045), (xt*.6, yt-.014), (0, yt), (-xt*.6, yt-.014), (-xt, yt-.045), (-xb, yb)]); B.cut(shrink(w, .012), 2, sg, rf); decal(m, B, "glass_car", w, 2, sg, -.002, cab, 8, False); ring(m, B, "trim", w, .028, .026, 2, sg, .022, cab, False)
+        (xb, yb), (xt, yt) = c[key]; yt -= .012; w = rnd([(xb, yb), (xt, yt-.045), (xt*.6, yt-.014), (0, yt), (-xt*.6, yt-.014), (-xt, yt-.045), (-xb, yb)]); B.cut(shrink(w, .040), 2, sg, rf); decal(m, B, "glass_car", w, 2, sg, -.002, cab, 8, False); ring(m, B, "trim", w, .066, .014, 2, sg, .024, cab, False)
     if "pano" in c:
         a, b, x = c["pano"]; decal(m, B, "glass_dark", rnd([(x,a*L/2),(x,b*L/2),(-x,b*L/2),(-x,a*L/2)]), 1, 1, .003, cab, 8, False)
+    d = c["doors"]; side_ = bodytris[np.abs(np.cross(bodytris[:,1]-bodytris[:,0], bodytris[:,2]-bodytris[:,0])[:,0]) > 0]; hp_ = {}
+    for a_, sg in ((0, 1), (pk, -1)):   # real openings behind the two doors that open
+        dz0, dz1 = d[a_]*L/2, d[a_+1]*L/2; hp_[sg] = shrink([(sill+.23, dz0+.01), (float(top(dz0))-.05, dz0+.03), (float(top(dz1))-.05, dz1-.01), (sill+.23, dz1-.01)], .035); B.cut(hp_[sg], 0, sg, "paint")
+    for t in side_:   # inside of the doors and side walls
+        c_ = t.mean(0); nn_ = np.cross(t[1]-t[0], t[2]-t[0])
+        if d[0]*L/2-.15 < c_[2] < g1-.1 and c_[1] > sill+.08 and abs(nn_[0]) > .6*np.linalg.norm(nn_) and not inside(hp_[1 if c_[0] > 0 else -1], c_[1:2], c_[2:3])[0]: m.tri("lining", *(t[::-1]*[.945,1,1]))
     for t, k in zip(B.t, B.kind): m.tri(k, *t)
     # lining so the cabin has an inside
     for t in cab[::1]:
@@ -219,14 +232,44 @@ def car(name, c):
             for sx in (1,-1):
                 T = np.linspace(0, pi, 25); xo = float(pl(wz))+fl+.012
                 for a, b in zip(T, T[1:]): p = [(sx*xo,r+(ar-.01)*sin(a),wz+(ar-.01)*cos(a)),(sx*xo,r+(ar-.01)*sin(b),wz+(ar-.01)*cos(b)),(sx*xo,r+(ar+.06)*sin(b),wz+(ar+.06)*cos(b)),(sx*xo,r+(ar+.06)*sin(a),wz+(ar+.06)*cos(a))]; m.quad("trim", *(p if sx < 0 else p[::-1]))
+        if not c.get("clad"):   # rolled lip round every wheel arch
+            T = np.linspace(.02, pi-.02, 30); e = [np.array([(r+(ar+k)*sin(a), wz+(ar+k)*cos(a)) for a in T]) for k in (-.007, .036)]; hs = [B.ray(np.array([(r+(ar+k)*sin(a), wz+(ar+k)*cos(a)) for a in T]), 0, 1, bodytris) for k in (.014, .036)]
+            for i in range(len(T)-1):
+                q = [(hs[0][i], *e[0][i]), (hs[0][i+1], *e[0][i+1]), (hs[1][i+1], *e[1][i+1]), (hs[1][i], *e[1][i])]
+                if np.isnan([v_[0] for v_ in q]).any(): continue
+                q[0] = (q[0][0]+.013, *q[0][1:]); q[1] = (q[1][0]+.013, *q[1][1:]); q[2] = (q[2][0]+.003, *q[2][1:]); q[3] = (q[3][0]+.003, *q[3][1:]); inn = [(q[0][0]-.07, *q[0][1:]), (q[1][0]-.07, *q[1][1:])]
+                for sx in (1, -1):
+                    v4 = [(sx*a_, b_, c_) for a_, b_, c_ in q]; w4 = [(sx*a_, b_, c_) for a_, b_, c_ in (q[0], q[1], inn[1], inn[0])]
+                    m.quad("paint", *(v4[::-1] if sx > 0 else v4)); m.quad("trim", *w4); m.quad("trim", *w4[::-1])
     m.box("under", 0, sill-.02, (zf+zr)/2, W*.86, .16, zr-zf-2*ar, bottom=True); m.box("under", 0, sill+.03, 0, W*.52, .2, L*.93, bottom=True); m.box("under", 0, sill+.12, (zf+zr)/2, W*.9, .3, .0+max(.1, zr-zf-2*ar-.02), bottom=True)
-    for sx in (1,-1): m.box("trim" if c.get("clad") else "under", sx*(hw-.075), sill-.03, (zf+zr)/2, .11, .1, zr-zf-2*ar, bottom=True)
+    for sx in (1,-1): m.box("trim" if c.get("clad") else "under", sx*(hw-(.075 if c.get("clad") else .15)), sill-(.03 if c.get("clad") else -.01), (zf+zr)/2, .11, .1, zr-zf-2*ar, bottom=True)
+    lo_ = G[:,0]
+    for a_, b_ in zip(lo_, lo_[1:]):
+        arch_ = min(abs((a_[2]+b_[2])/2-w_) for w_ in (zf, zr)) < ar
+        for sx in (1, -1):
+            A_, B_ = V3(a_, sx), V3(b_, sx); A2, B2 = V3(a_*[.90,1,1]+[0,.0,0], sx), V3(b_*[.90,1,1]+[0,.0,0], sx); q_ = [A_, B_, B2, A2]; m.quad("trim", *q_); m.quad("trim", *q_[::-1])
+            if not arch_:
+                e_ = [V3(p_*[k1,1,1]+[0,-dy,0], sx) for p_, k1, dy in ((a_,.985,-.012),(b_,.985,-.012),(b_,.955,.050),(a_,.955,.050))]; m.quad("trim", *e_); m.quad("trim", *e_[::-1])
+    for i_ in (0, -1):   # across the nose and the tail
+        y_, z_, x_ = lo_[i_][1], lo_[i_][2], lo_[i_][0]; s_ = -1 if i_ == 0 else 1; e_ = [(-x_,y_+.012,z_-s_*.004),(x_,y_+.012,z_-s_*.004),(x_*.96,y_-.050,z_-s_*.035),(-x_*.96,y_-.050,z_-s_*.035)]; m.quad("trim", *e_); m.quad("trim", *e_[::-1])
     # lights and trim, drawn in front view (x,y)
     def F(mat, poly, sg, off=.006, mir=True, k=2): decal(m, B, mat, rnd(poly, k, .022), 2, sg, off, bodytris, 7, mir)
-    for mat, p in c["front"]: F(mat, p, -1, .009 + .003*(mat not in ("trim","grille")))
-    for mat, p in c["rear"]: F(mat, p, 1, .010 + .003*(mat not in ("trim","grille")))
-    for mat, p in c.get("frontc", []): F(mat, p + [(-x, y) for x, y in p[::-1]], -1, .005 + .004*(mat not in ("trim","grille")), False)
-    for mat, p in c.get("rearc", []): F(mat, p + [(-x, y) for x, y in p[::-1]], 1, .005 + .004*(mat not in ("trim","grille")), False)
+    for i_, (mat, p) in enumerate(c["front"]):
+        if mat == "lamp_glass": F("grille", (lambda q_: [tuple(q_.mean(0)+(w_-q_.mean(0))*1.07) for w_ in q_])(np.array(p)), -1, .007)
+        F(mat, p, -1, .010+.0035*i_)
+    for i_, (mat, p) in enumerate(c["rear"]): F(mat, p, 1, .010+.0035*i_)
+    # projector lenses inside the lamp housings
+    for mat, p in c["front"]:
+        if mat != "head": continue
+        q_ = np.array(p); cx_, cy_ = q_.mean(0); wd_ = np.ptp(q_[:,0]); ht_ = np.ptp(q_[:,1]); rr_ = min(ht_*.42, wd_*.24); zz_ = B.ray(np.array([(cx_, cy_)]), 2, -1, bodytris)[0]
+        if np.isnan(zz_): continue
+        for dx_ in ((-.26, .26) if wd_ > ht_*1.5 else (0,)):
+            z2_ = B.ray(np.array([(cx_+dx_*wd_, cy_)]), 2, -1, bodytris)[0]
+            if np.isnan(z2_): continue
+            for sx_ in (1, -1):
+                with m.push(sx_*(cx_+dx_*wd_), cy_, z2_-.020, 0, -90): m.lathe("chrome", [(rr_*1.05,-.01),(rr_*1.05,.004),(rr_*.86,.006)], 22); m.dome("lamp_core", 0, .002, 0, rr_*.86, rr_*.35, 20, 5)
+    for i_, (mat, p) in enumerate(c.get("frontc", [])): F(mat, p + [(-x, y) for x, y in p[::-1]], -1, .006 + .0035*i_, False)
+    for i_, (mat, p) in enumerate(c.get("rearc", [])): F(mat, p + [(-x, y) for x, y in p[::-1]], 1, .006 + .0035*i_, False)
     for sg, y in ((-1, c["plate"][0]), (1, c["plate"][1])): F("trim", [(.275,y-.012),(.275,y+.132),(-.275,y+.132),(-.275,y-.012)], sg, .012, False, 0); label(m, B, "plate_f" if sg < 0 else "plate_r", 0, y+.06, .52, .118, sg, .02, bodytris)
     by = c.get("badge", (c["hl"]+.03, c["plate"][1]+.2)); label(m, B, "badge", 0, by[0], .34, .066, -1, .02, bodytris, 12, 3); label(m, B, "badge", 0, by[1], .40, .077, 1, .02, bodytris, 12, 3)
     # panel gaps
@@ -234,12 +277,13 @@ def car(name, c):
     for a in d: strip(m, B, "trim", [(sill+.1, a*L/2), (float(top(a*L/2))-.03, a*L/2+.02)], .009, 0, 1, .003, bodytris)
     strip(m, B, "trim", [(sill+.1, d[0]*L/2), (sill+.1, min(d[-1]*L/2, zr-ar-.03))], .009, 0, 1, .003, bodytris)
     hz = c["hood"]; strip(m, B, "trim", [(-hw*.78, hz[1]*L/2), (-hw*.7, hz[0]*L/2), (hw*.7, hz[0]*L/2), (hw*.78, hz[1]*L/2)], .008, 1, 1, .003, bodytris, False)
-    for i in range(len(d)-1): zc = d[i+1]*L/2-.17; y = float(top(zc))-.13; [m.box(c.get("handle", "chrome"), sx*(float(pl(zc))+.012), y, zc, .025, .026, .17, bottom=True) for sx in (1,-1)]
+    for i in range(len(d)-1): zc = d[i+1]*L/2-.17; y = float(top(zc))-.13; [((door if i == 0 and sx > 0 else pdoor if i == pk and sx < 0 else m)).box(c.get("handle", "chrome"), sx*(float(pl(zc))+.014), y, zc, .028, .026, .17, bottom=True) for sx in (1,-1)]
     # mirrors
     mz = c["cab"][0][0]*L/2 + c.get("mz", .62); my = float(top(mz))+.03
     for sx in (1,-1):
-        with m.push(sx*(hw+.085), my, mz, 0, 0, 0): m.lathe("paint", [(0,0),(.075,.015),(.09,.07),(.075,.13),(0,.15)], 16, lambda a, t: 1+.3*abs(sin(a))); m.box("chrome", 0, .025, .085, .16, .1, .01, bottom=True)
-        m.box("trim", sx*(hw-.01), my+.03, mz, .16, .03, .05, bottom=True)
+        import bikes; c0_ = (sx*(hw+.095), my+.085, mz+.01); bikes.ell(m, "paint", c0_, .118, .070, .068, 22, 12); 
+        with m.push(c0_[0]-sx*.004, c0_[1], c0_[2]+.040, 0, 90): m.lathe("trim", [(.098,-.012),(.098,.026)], 26, lambda a, t: 1/math.sqrt(sin(a)**2+(cos(a)/.60)**2)); m.lathe("chrome", [(.094,.024),(0,.026)], 26, lambda a, t: 1/math.sqrt(sin(a)**2+(cos(a)/.60)**2))
+        loft(m, "trim", [(mz-.045,sx*(hw-.035),my+.030,.070,.006),(mz-.02,sx*(hw-.02),my+.036,.085,.020),(mz+.03,sx*(hw-.02),my+.036,.085,.020),(mz+.055,sx*(hw-.035),my+.030,.070,.006)], 14, 3)
     # interior
     y0 = c["seat"]; zs = c["sz"]; xs = hw*.41
     m.box("lining", 0, sill+.14, (g0+g1)/2, W*.8, .03, (g1-g0)*.85); dz = zs-.78; m.box("trim_dark", 0, float(top(dz))-.24, dz-.1, W*.82, .2, .36); m.box("screen", 0, float(top(dz))-.16, dz+.085, .3, .16, .01); m.box("trim_dark", 0, sill+.16, zs-.2, .2, .3, 1.0)
@@ -252,20 +296,21 @@ def car(name, c):
         z, y, w = c["wing"]; m.box("trim", 0, y, z*L/2, w, .025, .2, bottom=True); [m.box("trim", sx*w*.36, y-.14, z*L/2, .025, .15, .12) for sx in (1,-1)]
     for x in c.get("pipes", []):
         for sx in (1,-1):
-            with m.push(sx*x, sill+.1, L/2-.14, 0, 90): m.lathe("chrome", [(.045,0),(.045,.13),(.034,.13),(.03,0)], 16)
-    # driver door (right side) with opening
-    door = Mesh(); dz0, dz1 = d[0]*L/2, d[1]*L/2; pts = [(sill+.11, dz0+.01), (float(top(dz0))-.05, dz0+.03), (float(top(dz1))-.05, dz1-.01), (sill+.11, dz1-.01)]
-    hole = Mesh(); decal(hole, B, "under", np.array(rnd(pts, 1)), 0, 1, .006, bodytris, 8, False)
-    decal(door, B, "paint", np.array(rnd(pts, 1)), 0, 1, .008, bodytris, 8, False)
-    A = door.arrays(); V, N, U, I = A["paint"]; V2 = V - np.array([.09,0,0], np.float32); A["lining"] = (V2, -N, U, I[::-1].copy()); hx = float(pl(dz0)); piv = np.array([hx-.04, 0, dz0+.02], np.float32)
-    A = {k: (v[0]-piv, *v[1:]) for k, v in A.items()}
-    sw = swheel(); swp = (xs, float(top(dz))-.06, dz+.2)
-    nodes = [("body", m, (0,0,0)), ("door", A, piv), ("door_hole", hole, (0,0,0)), ("steering", sw, swp)]
+            with m.push(sx*x, sill+.1, L/2-.085, 0, 90): m.lathe("chrome", [(.045,0),(.045,.13),(.034,.13),(.03,0)], 16)
+    # doors that open: the driver's on the right and one on the kerb side for passengers
+    nodes = [("body", m, (0,0,0))]; info_d = {}
+    for nm, dm, a_, sg in (("door", door, 0, 1), ("door_p", pdoor, pk, -1)):
+        dz0, dz1 = d[a_]*L/2, d[a_+1]*L/2; pts = [(sill+.11, dz0+.01), (float(top(dz0))-.05, dz0+.03), (float(top(dz1))-.05, dz1-.01), (sill+.11, dz1-.01)]
+        hole = Mesh(); ring(hole, B, "trim", np.array(rnd(pts, 1)), .075, .004, 0, sg, .006, bodytris, False); decal(dm, B, "paint", np.array(rnd(pts, 1)), 0, sg, .008, bodytris, 8, False)
+        A = dm.arrays(); V, N, U, I = A["paint"]; A["lining"] = (V - np.array([.09*sg,0,0], np.float32), -N, U, I[::-1].copy()); hx = float(pl(dz0)); piv = np.array([(hx-.04)*sg, 0, dz0+.02], np.float32)
+        nodes += [(nm, {k: (v[0]-piv, *v[1:]) for k, v in A.items()}, piv), (nm+"_hole", hole, (0,0,0))]; zc = dz1-.17; info_d[nm] = [round(sg*(float(pl(zc))+.03), 3), round(float(top(zc))-.12, 3), round(zc, 3)]
+    sw = swheel(); swp = (xs, max(float(top(dz))-.09, y0+.16+.24), zs-.47); nodes.append(("steering", sw, swp)); m.box("trim_dark", xs, swp[1]-.05, swp[2]-.17, .09, .09, .3, bottom=True)
     ww = wheel(r, tw, c.get("rim", 0)); xw = hw-tw/2-.035+fl*.6
     A1 = ww.arrays()
     for nme, x, z in (("wheel_fl",-xw,zf),("wheel_fr",xw,zf),("wheel_rl",-xw,zr),("wheel_rr",xw,zr)): nodes.append((nme, A1, (x, r, z)))
-    tris = write_glb(f"{OUT}/{name}.glb", nodes); META[name] = dict(kind="car", size=[round(W,2), H, L], wheel_r=r, base=round(zr-zf,2), seat=[round(xs,3), round(y0+.16,3), round(zs,3)], exit=[round(hw+.75,2), 0, round(zs-.1,2)], head=[round(hw*.7,2), round(c["hl"],2), round(-L/2-.02,2)], tail=[round(hw*.7,2), round(c["tl"],2), round(L/2+.02,2)]); print(name, tris)
+    tris = write_glb(f"{OUT}/{name}.glb", nodes); META[name] = dict(kind="car", size=[round(W,2), H, L], wheel_r=r, base=round(zr-zf,2), seat=[round(xs,3), round(y0+.16,3), round(zs,3)], exit=[round(hw+.52,2), 0, round(d[1]*L/2-.32,2)], handle=info_d["door"], phandle=info_d["door_p"], wheel=[round(float(q_),3) for q_ in swp], pseat=[round(-xs,3), round(y0+.16,3), round(zs+(.86 if pk else 0),3)], pexit=[round(-hw-.52,2), 0, round(d[pk+1]*L/2-.32,2)], head=[round(hw*.7,2), round(c["hl"],2), round(-L/2-.02,2)], tail=[round(hw*.7,2), round(c["tl"],2), round(L/2+.02,2)]); print(name, tris)
 META = {}
+def V3(p, sx): return (p[0]*sx, p[1], p[2])
 
 CARS = {
 "mynah": dict(L=3.72,W=1.66,H=1.52,r=.29,tw=.18,fo=.72,ro=.56,sill=.2,lip=.24,top=[(-1,.36),(-.985,.62),(-.95,.76),(-.84,.87),(-.6,.96),(-.42,1.0),(.6,1.02),(.9,1.0),(.965,.93),(.99,.7),(1,.42)],plan=[(-1,.62),(-.97,.76),(-.88,.9),(-.65,.985),(0,1),(.7,.985),(.92,.93),(.985,.84),(1,.76)],
@@ -291,7 +336,7 @@ CARS = {
 "comet": dict(L=4.46,W=1.94,H=1.2,r=.345,tw=.28,fo=.98,ro=.88,sill=.13,lip=.14,n=3.4,flare=.075,crown=.02,crease=.05,top=[(-1,.2),(-.99,.36),(-.95,.5),(-.85,.62),(-.6,.75),(-.38,.82),(0,.84),(.35,.9),(.6,.94),(.88,.94),(.965,.88),(.99,.6),(1,.35)],plan=[(-1,.5),(-.97,.72),(-.88,.88),(-.62,.965),(-.2,.93),(.05,.93),(.5,1),(.8,.98),(.95,.9),(1,.8)],nc=2.7,tumble=.24,wc=.88,
   cab=[(-.42,.79),(-.26,.94),(-.06,1.13),(.08,1.19),(.2,1.2),(.4,1.14),(.62,1.02),(.8,.94),(.84,.9)],windows=[[(-.17,.88),(-.01,1.08),(.16,1.135),(.28,1.1),(.33,.96)]],ws=[(.6,.88),(.46,1.13)],rw=[(.4,1.0),(.36,1.13)],
   front=[("lamp_glass",[(.5,.42),(.52,.5),(.78,.62),(.84,.62),(.8,.5)]),("head",[(.62,.485),(.63,.535),(.73,.57),(.73,.52)]),("drl",[(.5,.4),(.5,.415),(.82,.49),(.82,.475)]),("grille",[(.5,.2),(.54,.33),(.78,.37),(.76,.23)])],frontc=[("grille",[(.42,.2),(.36,.31)])],
-  rear=[("tail",[(.3,.79),(.3,.825),(.86,.85),(.86,.79)]),("reverse",[(.62,.5),(.62,.53),(.74,.53),(.74,.5)]),("grille",[(.6,.58),(.6,.7),(.84,.7),(.84,.58)])],rearc=[("tail",[(.32,.795),(.32,.82)]),("grille",[(.66,.2),(.7,.42)])],plate=(.17,.55),doors=[-.23,.3],hood=(-.88,-.42),seat=.13,sz=.12,hl=.53,tl=.82,rim=1,back=False,seatm="seat_red",pipes=[.2,.32],mz=.5,wing=(.92,1.1,1.5)),
+  rear=[("tail",[(.50,.60),(.50,.70),(.85,.73),(.85,.62)]),("reverse",[(.56,.505),(.56,.535),(.70,.54),(.70,.51)])],rearc=[("tail",[(.32,.795),(.32,.82)]),("grille",[(.66,.2),(.7,.42)])],plate=(.17,.55),doors=[-.23,.3],hood=(-.88,-.42),seat=.13,sz=.12,hl=.53,tl=.82,rim=1,back=False,seatm="seat_red",pipes=[.2,.32],mz=.5,wing=(.92,1.1,1.5)),
 "tharu": dict(L=4.6,W=1.88,H=1.33,r=.345,tw=.26,fo=.88,ro=.98,sill=.16,lip=.17,n=4,flare=.06,top=[(-1,.28),(-.992,.52),(-.965,.68),(-.88,.78),(-.6,.88),(-.3,.92),(.3,.94),(.65,1.0),(.9,1.02),(.965,.98),(.99,.7),(1,.4)],plan=[(-1,.62),(-.975,.78),(-.9,.9),(-.65,.97),(-.1,.95),(.55,1),(.85,.95),(.97,.86),(1,.78)],nc=3,tumble=.22,wc=.9,
   cab=[(-.3,.9),(-.18,1.02),(0,1.24),(.12,1.315),(.24,1.33),(.42,1.27),(.62,1.12),(.8,1.02),(.83,.98)],windows=[[(-.1,.97),(.05,1.21),(.24,1.26),(.24,.98)],[(.27,.99),(.27,1.258),(.4,1.22),(.52,1.08),(.5,1.03)]],ws=[(.64,.96),(.5,1.25)],rw=[(.5,1.06),(.42,1.24)],
   front=[("lamp_glass",[(.48,.56),(.5,.64),(.8,.7),(.82,.6)]),("head",[(.55,.585),(.56,.635),(.7,.66),(.7,.6)]),("drl",[(.48,.54),(.48,.555),(.82,.595),(.82,.58)]),("grille",[(.58,.24),(.6,.4),(.78,.43),(.76,.28)])],frontc=[("grille",[(.5,.24),(.4,.56)])],
@@ -312,67 +357,22 @@ def tube(m, mat, pts, r, n=8):
         d = P[min(i+1, len(P)-1)] - P[max(i-1, 0)]; d /= np.linalg.norm(d); u = np.cross(d, [0,1,0] if abs(d[1]) < .9 else [1,0,0]); u /= np.linalg.norm(u); v = np.cross(d, u); ring_ = [p + r*(cos(a)*u + sin(a)*v) for a in np.linspace(0, 2*pi, n+1)]
         if prev is not None and np.dot(ring_[0]-p, pu) < -.5*r*r*0-1e9: ring_ = ring_[::-1]
         if prev is not None:
-            for a in range(n): m.quad(mat, prev[a+1], prev[a], ring_[a], ring_[a+1])
+            for a in range(n): m.quad(mat, prev[a], prev[a+1], ring_[a+1], ring_[a])
         prev, pu = ring_, u
 def loft(m, mat, secs, n=20, p=2.6, caps=True):
-    """secs: (z, cx, cy, half width, half height)"""
+    """secs: (z, cx, cy, half width, half height). faces always look outwards"""
     G = []
     for z, cx, cy, a, b in secs: G.append([(cx + a*np.sign(cos(t))*abs(cos(t))**(2/p), cy + b*np.sign(sin(t))*abs(sin(t))**(2/p), z) for t in np.linspace(0, 2*pi, n+1)])
+    fw = secs[-1][0] > secs[0][0]   # the ring runs anticlockwise seen from +z
     for i in range(len(G)-1):
-        for j in range(n): m.quad(mat, G[i][j+1], G[i][j], G[i+1][j], G[i+1][j+1])
+        for j in range(n): q = (G[i][j], G[i][j+1], G[i+1][j+1], G[i+1][j]); m.quad(mat, *(q if fw else q[::-1]))
     if caps:
-        for g, f in ((G[0], 1), (G[-1], 0)):
-            c = tuple(np.mean(g[:-1], 0))
-            for j in range(n): m.tri(mat, c, *((g[j+1], g[j]) if not f else (g[j], g[j+1])))
+        for g, first in ((G[0], True), (G[-1], False)):
+            c = tuple(np.mean(g[:-1], 0)); back = first == fw
+            for j in range(n): m.tri(mat, c, *((g[j+1], g[j]) if back else (g[j], g[j+1])))
 
 def bike(name, kind):
-    m = Mesh(); fk = Mesh(); sport, sc = kind == "sport", kind == "scooter"; r = .31 if sport else (.24 if sc else .3); wb = 1.42 if sport else (1.3 if sc else 1.28); zf, zr = -wb/2, wb/2; hb = 1.02 if sport else 1.06
-    # front fork assembly pivots on the steering head
-    head = np.array([0, .86 if not sc else .9, zf+.36 if not sc else zf+.26])
-    ax = np.array([0, r, zf])
-    for sx in (1,-1): tube(fk, "chrome", [ax+[sx*.09,0,0]-head, [sx*.08,.04,.0]], .02); tube(fk, "trim_dark", [ax+[sx*.09,0,0]-head, ax+[sx*.09,.22,.09]-head], .03)
-    T = np.linspace(-.3, 1.9, 12); fr = [(ax + [0, (r+.035)*cos(t), -(r+.035)*sin(t)*-1*0 - (r+.035)*sin(t-.35)*0 + (r+.035)*(-cos(pi/2-t))]) - head for t in np.linspace(-1.1, .8, 14)]
-    for a, b in zip(fr, fr[1:]): fk.quad("paint", a+[-.065,0,0], a+[.065,0,0], b+[.065,0,0], b+[-.065,0,0]); fk.quad("paint", b+[-.065,0,0], b+[.065,0,0], a+[.065,0,0], a+[-.065,0,0])
-    bar = [(sx*x, y, z) for sx in (1,) for x, y, z in ([(-.36,.13,.2),(-.2,.14,.08),(0,.12,.04),(.2,.14,.08),(.36,.13,.2)] if not sport else [(-.33,.05,.17),(-.16,.05,.05),(0,.05,.03),(.16,.05,.05),(.33,.05,.17)])]; tube(fk, "metal", bar, .014)
-    for sx in (1,-1): e = np.array(bar[0 if sx < 0 else -1]); e2 = np.array(bar[1 if sx < 0 else -2]); tube(fk, "trim_dark", [e, e+(e2-e)*.55], .021); tube(fk, "trim_dark", [e2, e2+[sx*.03,.17,-.04]], .007); fk.dome("trim_dark", *(e2+[sx*.05,.16,-.04]), .055, .06, 12, 5)
-    if not sport:
-        with fk.push(0, -.0 if not sc else .02, -.1, 0, -90): fk.dome("paint" if sc else "chrome", 0, -.05, 0, .1, -.12, 20, 6); 
-        with fk.push(0, 0 if not sc else .02, -.09, 0, -90): fk.cyl("lamp_glass", 0, 0, 0, .095, .03, 20); fk.dome("head", 0, .02, 0, .075, .025, 16, 4)
-        fk.box("screen", 0, .13, -.02, .13, .05, .07)
-    # frame, engine
-    if not sc:
-        tube(m, "trim_dark" if sport else "metal", [head+[0,-.02,0],(0,.72,-.02),(0,.7,.28),(0,.78,.62)], .026); tube(m, "trim_dark" if sport else "metal", [head+[0,-.1,0],(0,.36,-.28),(0,.28,.0),(0,.36,.24),(0,.7,.28)], .022)
-        loft(m, "metal", [(-.24,0,.44,.1,.09),(-.18,0,.44,.14,.14),(.1,0,.42,.15,.14),(.2,0,.42,.11,.1)], 16, 4); 
-        for k in range(7): m.box("metal", 0, .56+k*.022, -.12, .22-.004*k, .012, .2, bottom=True)
-        for sx in (1,-1): 
-            with m.push(sx*.15, .4, .06, 0, 0, -90*sx): m.cyl("chrome", 0, 0, 0, .09, .035, 20, .08)
-            tube(m, "metal", [(sx*.1,.38,.2),(sx*.1,r,zr)], .024); tube(m, "chrome" if not sport else "red", [(sx*.12,.7,.42),(sx*.12,r+.06,zr-.03)], .02); tube(m, "trim_dark", [(sx*.12,.3,.16),(sx*.24,.3,.17)], .013); 
-        tube(m, "chrome", [(.1,.46,-.26),(.12,.3,-.3),(.13,.2,-.1),(.14,.24,.2),(.16,.32,.42)], .022); tube(m, "chrome", [(.16,.32,.42),(.18,.4,.78)], .045, 12)
-        tz = -.12; loft(m, "paint", [(tz-.2,0,.84,.05,.05),(tz-.13,0,.86,.12,.1),(tz,0,.87,.155,.115),(tz+.16,0,.84,.13,.09),(tz+.28,0,.8,.08,.05)], 24, 2.4)
-        loft(m, "seat", [(.12,0,.8,.08,.03),(.2,0,.79,.13,.05),(.45,0,.8,.14,.05),(.75,0,.84,.12,.045),(.86,0,.85,.06,.025)], 18, 3)
-        loft(m, "paint", [(.3,0,.72,.1,.04),(.6,0,.75,.12,.05),(.92,0,.83,.07,.035),(.98,0,.84,.03,.02)], 16, 3)
-    if sport:
-        loft(m, "paint", [(-.86,0,.78,.03,.03),(-.8,0,.8,.11,.07),(-.64,0,.84,.19,.12),(-.45,0,.86,.22,.14),(-.3,0,.84,.2,.12)], 24, 2.4)
-        for sx in (1,-1):
-            G = [[(sx*(.2+.06*sin(j/7*pi)), .84-.56*j/7, -.55+.05*j/7+.6*i/9*(1-.25*j/7)) for j in range(8)] for i in range(10)]
-            for i in range(9):
-                for j in range(7): q = [G[i][j],G[i+1][j],G[i+1][j+1],G[i][j+1]]; m.quad("paint", *q); m.quad("paint", *q[::-1])
-            decalq = [(sx*.03,.79,-.845),(sx*.15,.83,-.745),(sx*.15,.86,-.72),(sx*.04,.835,-.83)]; m.quad("head", *decalq); m.quad("head", *decalq[::-1])
-        S = [[(x*.17*(1-.3*i/5), .92+.16*(i/5)-.05*x*x, -.66+.3*i/5+.08*x*x) for x in np.linspace(-1,1,9)] for i in range(6)]
-        for i in range(5):
-            for j in range(8): q = [S[i][j],S[i][j+1],S[i+1][j+1],S[i+1][j]]; m.quad("glass_dark", *q); m.quad("glass_dark", *q[::-1])
-    if sc:
-        G = [[(x*.2*(1-.1*i/7), .95-.68*i/7, zf+.36+.12*i/7+.1*x*x*(1-i/9)) for x in np.linspace(-1,1,9)] for i in range(8)]
-        for i in range(7):
-            for j in range(8): q = [G[i][j],G[i][j+1],G[i+1][j+1],G[i+1][j]]; m.quad("paint", *q); m.quad("trim_dark", *q[::-1])
-        m.box("trim_dark", 0, .24, -.06, .34, .06, .42, bottom=True); m.box("paint", 0, .2, -.02, .3, .05, .5, bottom=True)
-        loft(m, "paint", [(.1,0,.46,.12,.2),(.18,0,.5,.15,.23),(.5,0,.56,.17,.17),(.8,0,.64,.14,.1),(.92,0,.68,.07,.05)], 22, 3); loft(m, "seat", [(.08,0,.75,.09,.03),(.16,0,.76,.15,.05),(.45,0,.77,.16,.05),(.8,0,.79,.12,.04),(.88,0,.79,.05,.02)], 18, 3); tube(m, "metal", [(-.1,.34,.35),(-.1,r,zr)], .05); tube(m, "chrome", [(-.13,.76,.74),(-.13,.84,.98),(.13,.84,.98),(.13,.76,.74)], .012)
-    tz_ = -.1 if not sport else -.25; zt = .97 if not sc else .93; yt = .82 if not sc else .67; m.box("tail", 0, yt, zt, .13, .05, .04, bottom=True); m.box("trim_dark", 0, yt-.2, zt+.025, .22, .14, .01, bottom=True); flat(m, "plate_r", 0, yt-.13, zt+.034, .2, .1, 1); [flank(m, "badge", sx*((.163 if not sport else .262) if not sc else .176), .865 if not sc else .56, tz_ if not sc else .45, .17, .034) for sx in (1,-1)]; m.box("trim_dark", 0, yt-.22, zt-.02, .06, .24, .04, bottom=True)
-    for sx in (1,-1): m.dome("indicator_r" if sx > 0 else "indicator_l", sx*.14, yt-.05, zt-.05, .03, .04, 10, 4)
-    A = wheel(r, .12 if not sport else .15, 0 if sport else (4 if sc else 1), True).arrays()
-    A2 = {k: (v[0]+(ax-head).astype(np.float32)*0, *v[1:]) for k, v in A.items()}
-    t = write_glb(f"{OUT}/{name}.glb", [("body", m, (0,0,0)), ("fork", fk, head), ("wheel_f", A2, ax), ("wheel_r", A, (0, r, zr))]); sy = .84 if not sc else .81
-    META[name] = dict(kind="bike", size=[.75, 1.25, wb+2*r], wheel_r=r, base=wb, head_pos=[float(v) for v in head], seat=[0, sy, .27 if not sc else .32], hands=[.31 if not sport else .29, float(head[1])+(.14 if not sport else .06), float(head[2])+.15], feet=[.2, .3 if not sc else .33, .17 if not sc else -.08], exit=[-.8, 0, .25], head=[0, .86, -.75], tail=[0, yt, 1.0], lean=(.42 if sport else .1)); print(name, t)
+    import bikes; bikes.bike(name, kind, OUT, META, tube, loft, flat, flank)
 
 def tuk(name, ev):
     m = Mesh(); L, W, H = 2.66, 1.32, 1.72; r = .21
@@ -384,7 +384,7 @@ def tuk(name, ev):
     for z in Zs: w, t, l = float(pw(z)), float(pt(z)), lo(z); G.append([(w*max(0,cos(f))**.45, l+(t-l)*max(0,sin(f))**.45, z) for f in np.linspace(0, pi/2, 14)])
     G = np.array(G); G[:,-1,0] = 0; B = Body(); B.grid(G, "paint"); B.grid(G[::-1]*[-1,1,1], "paint")
     for t, k in zip(B.t, B.kind): m.tri(k, *t)
-    m.box("under", 0, .24, 0, 1.0, .12, 2.2, bottom=True); m.box("paint", 0, .3, 1.2, 1.24, .62, .06); m.box("trim", 0, .4, -.1, 1.18, .05, .95)
+    m.box("under", 0, .24, .22, 1.0, .12, 1.8, bottom=True); m.box("paint", 0, .3, 1.2, 1.24, .62, .06); m.box("trim", 0, .4, -.1, 1.18, .05, .95)
     # nose, screen frame, canopy
     nose = [(-.52,.98,-.9),(-.5,1.3,-.78),(-.46,1.6,-.64),(.46,1.6,-.64),(.5,1.3,-.78),(.52,.98,-.9)]; tube(m, "trim_dark", nose, .022); q = [(-.5,1.0,-.895),(.5,1.0,-.895),(.45,1.59,-.645),(-.45,1.59,-.645)]; m.quad("glass_car", *q[::-1]); m.quad("glass_car", *q)
     loft(m, "canopy" if not ev else "roof_white", [(-.74,0,1.6,.44,.02),(-.68,0,1.63,.5,.055),(-.3,0,1.66,.58,.07),(.6,0,1.67,.62,.075),(1.12,0,1.65,.62,.07),(1.2,0,1.62,.58,.03)], 28, 4)
@@ -394,22 +394,33 @@ def tuk(name, ev):
         g = [(sx*.625,.8,.62),(sx*.625,.8,1.16),(sx*.61,1.6,1.16),(sx*.61,1.6,.62)]; m.quad("canopy" if not ev else "paint", *g); m.quad("canopy" if not ev else "paint", *g[::-1]); tube(m, "chrome", [(sx*.67,.36,-.45),(sx*.69,.36,.45)], .016)
         with m.push(sx*.6, 1.12, -.86): m.box("trim_dark", 0, 0, 0, .1, .17, .03, bottom=True); m.box("chrome", 0, .01, .02, .085, .15, .005)
     g = [(-.58,.82,1.2),(.58,.82,1.2),(.57,1.6,1.18),(-.57,1.6,1.18)]; m.quad("canopy" if not ev else "paint", *g); m.quad("lining", *g[::-1]); g = [(-.3,1.12,1.21),(.3,1.12,1.21),(.3,1.4,1.2),(-.3,1.4,1.2)]; m.quad("glass_dark", *g)
-    loft(m, "seat" if not ev else "seat_white", [(-.32,0,.68,.16,.05),(-.2,0,.69,.2,.07),(.02,0,.69,.2,.07),(.08,0,.69,.16,.05)], 20, 4); m.box("trim_dark", 0, .4, -.12, .3, .26, .34)
+    loft(m, "seat" if not ev else "seat_white", [(-.32,0,.59,.17,.05),(-.2,0,.60,.22,.07),(.04,0,.60,.22,.07),(.12,0,.59,.17,.05)], 20, 4); m.box("trim_dark", 0, .4, -.1, .34, .17, .36); m.box("seat" if not ev else "seat_white", 0, .72, .16, .42, .34, .07)
     loft(m, "seat" if not ev else "seat_white", [(.4,0,.68,.54,.07),(.5,0,.69,.57,.09),(.9,0,.69,.57,.09),(.95,0,.69,.54,.07)], 24, 5); m.box("seat" if not ev else "seat_white", 0, .74, 1.02, 1.12, .5, .14)
     for x in ((0,) if not ev else (-.2,.2)):
         with m.push(x, .72 if not ev else .74, -1.27 if not ev else -1.245, 0, -90): m.lathe("chrome", [(.105,-.06),(.115,.02),(.1,.035)], 24); m.cyl("lamp_glass", 0, 0, 0, .1, .03, 24); m.dome("head", 0, .025, 0, .08, .03, 18, 4)
     for sx in (1,-1): m.dome("indicator_r" if sx > 0 else "indicator_l", sx*.33, .84, -1.14, .04, .05, 12, 5); m.box("tail", sx*.52, .62, 1.235, .13, .16, .02); m.box("indicator_r" if sx > 0 else "indicator_l", sx*.52, .54, 1.235, .13, .06, .02)
     flat(m, "plate_r", 0, .48, 1.242, .42, .12, 1); flat(m, "badge", 0, .74, 1.242, .42, .08, 1); label(m, B, "badge", 0, .93 if not ev else .9, .26, .05, -1, .016); [flank(m, "badge", sx*.668, .62, .72, .34, .066) for sx in (1,-1)]; m.box("light_sign", 0, 1.735, -.42, .4, .13, .1); 
+    g = [(-.34,1.08,1.215),(.34,1.08,1.215),(.34,1.44,1.205),(-.34,1.44,1.205)]
+    for a_, b_ in zip(g, g[1:]+g[:1]): tube(m, "trim_dark", [a_, b_], .014)
+    for y_ in (.42, .60): tube(m, "chrome", [(-.60,y_,1.20),(-.58,y_,1.33),(.58,y_,1.33),(.60,y_,1.20)], .014)
+    for x_ in (-.45,.45): tube(m, "chrome", [(x_,.42,1.33),(x_,.60,1.33)], .010)
+    if not ev:
+        for sx in (1,-1): tube(m, "chrome", [(sx*.52,1.735,-.1),(sx*.52,1.80,-.1),(sx*.52,1.80,1.05),(sx*.52,1.735,1.05)], .012)
+        for z_ in (-.1,.28,.66,1.05): tube(m, "chrome", [(-.52,1.80,z_),(.52,1.80,z_)], .009)
+    for l_ in m.f.values():   # more headroom under the canopy
+        for p_, _ in l_:
+            for q_ in p_:
+                if q_[1] > 1.0: q_[1] += (q_[1]-1.0)*.17
     head = (0, .98, -.82); fk = Mesh(); tube(fk, "metal", [(0,0,0),(0,-.3,-.08),(0,-.52,-.12)], .025); tube(fk, "metal", [(-.3,.0,.2),(-.18,.05,.06),(0,.05,.02),(.18,.05,.06),(.3,.0,.2)], .015); [tube(fk, "trim_dark", [(sx*.3,0,.2),(sx*.24,.025,.13)], .022) for sx in (1,-1)]; fk.box("trim_dark", 0, .02, -.02, .22, .12, .08, bottom=True); fk.box("screen", 0, .06, .025, .15, .06, .004)
     tube(m, "trim_dark", [(0,.42,-.98),(0,.36,-1.0)], .03)
     T = np.linspace(-.6, 2.4, 14); P = [(0, r+.04+(r+.02)*cos(t-.9)*1, -1.0-(r+.03)*sin(t-.9)) for t in T]
     for a, b in zip(P, P[1:]):
         q = [(-.09,*a[1:]),(.09,*a[1:]),(.09,*b[1:]),(-.09,*b[1:])]; m.quad("paint", *q); m.quad("paint", *q[::-1])
     A = wheel(r, .13, 4, False).arrays(); t = write_glb(f"{OUT}/{name}.glb", [("body", m, (0,0,0)), ("fork", fk, head), ("wheel_f", A, (0,r,-1.0)), ("wheel_rl", A, (-.56,r,.78)), ("wheel_rr", A, (.56,r,.78))])
-    META[name] = dict(kind="tuk", size=[1.34,1.8,2.66], wheel_r=r, base=1.78, head_pos=list(head), seat=[0,.76,-.1], hands=[.27,1.0,-.65], feet=[.17,.47,-.42], exit=[1.2,0,-.2], head=[.0,.75,-1.32], tail=[.52,.7,1.26], lean=.05); print(name, t)
+    META[name] = dict(kind="tuk", size=[1.34,1.93,2.66], wheel_r=r, base=1.78, head_pos=list(head), seat=[0,.64,-.06], hands=[.27,1.0,-.65], feet=[.17,.45,-.46], exit=[1.12,0,-.12], pseat=[-.27,.75,.72], pexit=[-1.12,0,.2], head=[.0,.75,-1.32], tail=[.52,.7,1.26], lean=.05); print(name, t)
 
 def bus(name, coach):
-    m = Mesh(); L, W, H = (10.4, 2.46, 3.05) if not coach else (11.6, 2.5, 3.5); r = .48; zf, zr = -L/2+(2.3 if coach else 1.35), L/2-2.9; hw = W/2; fy = .95 if not coach else 1.3; wy0, wy1 = (1.55, 2.5) if not coach else (1.75, 2.85)
+    m = Mesh(); L, W, H = (10.4, 2.46, 3.05) if not coach else (11.6, 2.5, 3.5); r = .48; zf, zr = -L/2+(2.3 if coach else 2.15), L/2-2.9; hw = W/2; fy = .95 if not coach else 1.3; wy0, wy1 = (1.55, 2.5) if not coach else (1.75, 2.85)
     # rounded box shell with real window openings
     Zs = sorted(set(np.round(np.concatenate([np.linspace(-L/2, L/2, 90)] + [wz+.6*np.cos(np.linspace(0,pi,19)) for wz in (zf,zr)]), 4))); G = []
     for z in Zs:
@@ -420,7 +431,7 @@ def bus(name, coach):
         G.append(row)
     G = np.array(G); B = Body(); B.grid(G, "paint"); B.grid(G[::-1]*[-1,1,1], "paint"); 
     for g, sg in ((G[0], -1), (G[-1], 1)):   # end caps, subdivided
-        n = 12; X = np.stack([g*[1-2*k/n,1,1] for k in range(n+1)]); B.grid(X[::-1] if sg > 0 else X, "paint")
+        n = 12; X = np.stack([g*[1-2*k/n,1,1] for k in range(n+1)]); B.grid(X if sg > 0 else X[::-1], "paint")
     full = B.t.copy(); yz = lambda p: np.array(p)[:, ::-1]; nW = 7 if not coach else 8; z0, z1 = -L/2+(1.5 if not coach else 1.3), L/2-.5; dw = (z1-z0)/nW
     door = (-L/2+.3, -L/2+1.35)
     for i in range(nW):
@@ -459,12 +470,15 @@ def bus(name, coach):
         z = -L/2+2.3+i*.84
         for x in (-.92,-.5,.5,.92): m.box("seat_blue" if not coach else "seat_tan", x, fy, z, .4, .42, .4, bottom=True); m.box("seat_blue" if not coach else "seat_tan", x, fy+.42, z+.2, .4, .62, .1, bottom=True)
     seat(m, .62, fy-.05, -L/2+1.35, .5); m.box("trim_dark", 0, fy, -L/2+.45, 2.1, .5, .45)
-    A = wheel(r, .3, 3).arrays(); sw = swheel(.24); nodes = [("body", m, (0,0,0)), ("steering", sw, (.62, fy+.62, -L/2+.78))]
+    A = wheel(r, .3, 3).arrays(); sw = swheel(.24); nodes = [("body", m, (0,0,0)), ("steering", sw, (.62, fy+.62, -L/2+.88))]
     for nme, x, z in (("wheel_fl",-hw+.22,zf),("wheel_fr",hw-.22,zf),("wheel_rl",-hw+.22,zr),("wheel_rr",hw-.22,zr)): nodes.append((nme, A, (x,r,z)))
-    t = write_glb(f"{OUT}/{name}.glb", nodes); META[name] = dict(kind="bus", size=[W,H,L], wheel_r=r, base=round(zr-zf,2), seat=[.62,round(fy+.12,2),round(-L/2+1.35,2)], exit=[-hw-.8,0,round(-L/2+.85,2)], head=[.93,.8,-L/2-.05], tail=[1.02,.9,L/2+.05]); print(name, t)
+    t = write_glb(f"{OUT}/{name}.glb", nodes); META[name] = dict(kind="bus", size=[W,H,L], wheel_r=r, base=round(zr-zf,2), seat=[.62,round(fy+.12,2),round(-L/2+1.35,2)], exit=[-hw-.6,0,round(-L/2+.85,2)], wheel=[.62,round(fy+.62,2),round(-L/2+.88,2)], pseat=[-.5,round(fy+.44,2),round(-L/2+3.1,2)], pexit=[-hw-.6,0,round(-L/2+.85,2)], head=[.93,.8,-L/2-.05], tail=[1.02,.9,L/2+.05]); print(name, t)
 
 if __name__ == "__main__":
     import sys
-    for k, v in CARS.items(): car(k, v)
-    bike("kingfisher", "classic"); bike("monsoon", "sport"); bike("samanala", "scooter"); tuk("punchi_tuk", False); tuk("nil_tuk", True); bus("cityline", False); bus("lakdiva", True)
-    json.dump(META, open(os.path.join(OUT, "vehicles.json"), "w"), indent=1)
+    J = os.path.join(OUT, "vehicles.json"); only = sys.argv[1:]
+    if only: META.update(json.load(open(J)))
+    jobs = {k: (car, (k, v)) for k, v in CARS.items()}; jobs.update({"kingfisher": (bike, ("kingfisher", "classic")), "monsoon": (bike, ("monsoon", "sport")), "samanala": (bike, ("samanala", "scooter")), "punchi_tuk": (tuk, ("punchi_tuk", False)), "nil_tuk": (tuk, ("nil_tuk", True)), "cityline": (bus, ("cityline", False)), "lakdiva": (bus, ("lakdiva", True))})
+    for k, (f, a) in jobs.items():
+        if not only or k in only: f(*a)
+    json.dump(META, open(J, "w"), indent=1)

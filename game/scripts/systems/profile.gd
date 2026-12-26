@@ -12,12 +12,12 @@ const START := 4000
 var file := "user://profile.json"
 var d := {}
 const DAILY := {
-	"drive": ["Drive 6 km around the city", 6000.0, 700], "photo": ["Take 2 landmark photos", 2.0, 600], "trial": ["Finish a time challenge", 1.0, 800], "park": ["Complete 2 parking challenges", 2.0, 700], "ride": ["Give 2 passenger rides", 2.0, 800], "walk": ["Walk 800 metres", 800.0, 500], "sunset": ["Watch the sunset at Galle Face Green", 1.0, 900], "visit": ["Visit 3 landmarks", 3.0, 600]}
+	"drive": ["Drive 6 km around the city", 6000.0, 700], "photo": ["Take 2 landmark photos", 2.0, 600], "trial": ["Finish a time challenge", 1.0, 800], "park": ["Complete 2 parking challenges", 2.0, 700], "ride": ["Give 2 passenger rides", 2.0, 800], "walk": ["Walk 800 metres", 800.0, 500], "sunset": ["Watch the sunset at Galle Face Green", 1.0, 900], "visit": ["Visit 3 landmarks", 3.0, 600], "job": ["Finish 2 jobs for any business", 2.0, 1000]}
 const ACHIEVE := {
-	"first_drive": ["First Drive", "Drive your first kilometre", "dist", 1000.0, 500], "road_100": ["Road Regular", "Drive 100 km in total", "dist", 100000.0, 6000], "discover_5": ["Curious Visitor", "Discover 5 landmarks", "found", 5.0, 1200], "discover_all": ["Colombo Expert", "Discover every landmark", "found", 19.0, 10000], "photo_10": ["Shutterbug", "Take 10 landmark photos", "photos", 10.0, 2500], "park_5": ["Neat and Tidy", "Finish 5 parking challenges", "parks", 5.0, 1500], "trial_5": ["Against the Clock", "Finish 5 time challenges", "trials", 5.0, 2500], "ride_10": ["Friendly Driver", "Give 10 passenger rides", "rides", 10.0, 3000], "garage_5": ["Collector", "Own 5 vehicles", "garage", 5.0, 5000], "home_1": ["Home Sweet Home", "Buy your first home", "homes", 1.0, 2000], "social": ["Better Together", "Join or host a multiplayer session", "sessions", 1.0, 800], "event_3": ["Crowd Favourite", "Finish 3 multiplayer events", "events", 3.0, 4000], "tour_3": ["Tour Guide", "Finish 3 sightseeing tours", "tours", 3.0, 2500], "smooth": ["Smooth Operator", "Drive 5 km without a single bump", "smooth", 5000.0, 2000]}
+	"first_drive": ["First Drive", "Drive your first kilometre", "dist", 1000.0, 500], "road_100": ["Road Regular", "Drive 100 km in total", "dist", 100000.0, 6000], "discover_5": ["Curious Visitor", "Discover 5 landmarks", "found", 5.0, 1200], "discover_all": ["Colombo Expert", "Discover every landmark", "found", 30.0, 15000], "photo_10": ["Shutterbug", "Take 10 landmark photos", "photos", 10.0, 2500], "park_5": ["Neat and Tidy", "Finish 5 parking challenges", "parks", 5.0, 1500], "trial_5": ["Against the Clock", "Finish 5 time challenges", "trials", 5.0, 2500], "ride_10": ["Friendly Driver", "Give 10 passenger rides", "rides", 10.0, 3000], "garage_5": ["Collector", "Own 5 vehicles", "garage", 5.0, 5000], "job_1": ["First Pay Day", "Finish your first job", "jobs", 1.0, 800], "job_25": ["Hard Worker", "Finish 25 jobs", "jobs", 25.0, 6000], "job_100": ["Pillar of the City", "Finish 100 jobs", "jobs", 100.0, 25000], "ranks_10": ["Well Known", "Hold a career with all eleven businesses", "careers", 11.0, 12000], "home_1": ["Home Sweet Home", "Buy your first home", "homes", 1.0, 2000], "decor_10": ["Interior Designer", "Place 10 things in one home", "placed", 10.0, 3000], "stars_3": ["A Place To Love", "Give a home 3 stars", "stars", 3.0, 6000], "stars_5": ["Dream Home", "Give a home 5 stars", "stars", 5.0, 20000], "social": ["Better Together", "Join or host a multiplayer session", "sessions", 1.0, 800], "event_3": ["Crowd Favourite", "Finish 3 multiplayer events", "events", 3.0, 4000], "tour_3": ["Tour Guide", "Finish 3 sightseeing tours", "tours", 3.0, 2500], "smooth": ["Smooth Operator", "Drive 5 km without a single bump", "smooth", 5000.0, 2000]}
 
 func fresh() -> Dictionary:
-	return {"v": 1, "name": "Traveller", "money": START, "xp": 0, "vehicles": {"mynah": {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}}, "current": "mynah", "homes": [], "home": "", "clothes": ["tshirt", "jeans", "sneaker", "none_hat", "none_glass", "none_bag"], "paints": [], "look": {}, "found": [], "photos_done": {}, "best": {}, "stats": {}, "done": [], "daily": {}, "goods": [], "hour": 8.0, "first": true}
+	return {"v": 1, "name": "Traveller", "money": START, "xp": 0, "vehicles": {"mynah": {"paint": "c8102e", "finish": 0, "rim": "9ea3aa"}}, "current": "mynah", "homes": [], "home": "", "clothes": ["tshirt", "jeans", "sneaker", "none_hat", "none_glass", "none_bag"], "paints": [], "look": {}, "found": [], "photos_done": {}, "best": {}, "stats": {}, "done": [], "daily": {}, "goods": [], "stock": {}, "rooms": {}, "given": [], "rep": {}, "log": [], "texts": [], "hour": 8.0, "first": true}
 
 func _ready() -> void:
 	load_save(); get_tree().auto_accept_quit = true
@@ -27,6 +27,8 @@ func load_save() -> void:
 		var j = JSON.parse_string(FileAccess.get_file_as_string(file))
 		if j is Dictionary: d.merge(j, true); d.money = maxi(0, int(d.money)); d.xp = maxi(0, int(d.xp))
 	roll_daily()
+var memo := ""
+func note(t: String, v: int) -> void: d.log.push_front([t, v]); if d.log.size() > 30: d.log.pop_back()
 func save() -> void:
 	var f := FileAccess.open(file + ".tmp", FileAccess.WRITE)
 	if f:
@@ -34,12 +36,16 @@ func save() -> void:
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(file + ".tmp"), ProjectSettings.globalize_path(file))
 func reset() -> void: d = fresh(); roll_daily(); save(); inventory_changed.emit(); money_changed.emit(d.money, 0)
 
+func level_part() -> float: var l := level(); var a := Catalog.xp_for(l); return clampf(float(int(d.xp) - a) / maxf(1.0, Catalog.xp_for(l + 1) - a), 0.0, 1.0)
+## a career with a store lowers its prices, 4 percent for every rank
+func price(id: String) -> int: var it: Dictionary = Catalog.GOODS[id]; return int(int(it.price) * (1.0 - 0.04 * (Careers.rank(it.shop) - 1)))
 func level() -> int: return Catalog.level_for(int(d.xp))
 func earn(amount: int, xp: int, why := "", quiet := false) -> int:
 	if amount < 0: return 0
 	var bonus := 0
 	for h in d.homes: bonus = maxi(bonus, int(Catalog.PROPERTIES[h].bonus))
-	var pct := float(bonus) + keep_bonus() + (buff_pct if buff_t > 0.0 else 0.0); amount += int(amount * pct / 100.0); d.money = int(d.money) + amount; money_changed.emit(d.money, amount)
+	var pct := float(bonus) + Homes.bonus() + keep_bonus() + (buff_pct if buff_t > 0.0 else 0.0); amount += int(amount * pct / 100.0); d.money = int(d.money) + amount; money_changed.emit(d.money, amount)
+	if amount > 0: note(why if why != "" else (memo if memo != "" else "Reward"), amount); memo = ""
 	if xp > 0: add_xp(xp)
 	if why != "" and not quiet: toast.emit(why, "Earned " + Catalog.money(amount), "money")
 	save(); return amount
@@ -54,7 +60,7 @@ func buy(kind: String, id: String) -> String:
 	var it: Dictionary = tab[id]
 	if owns(kind, id): return "You already own this"
 	if level() < int(it.level): return "Unlocks at level %d" % int(it.level)
-	var err := _spend(int(it.price))
+	var err := _spend(int(it.price), it.name)
 	if err != "": return err
 	match kind:
 		"vehicle": d.vehicles[id] = {"paint": ["c8102e", "9aa3ab", "00b8d4", "f4f4f0"][hash(id) % 4], "finish": 0, "rim": "9ea3aa"}; d.current = id
@@ -78,7 +84,7 @@ func buy_good(id: String) -> String:
 	if it.use == "keep" and d.goods.has(id): return "You already own this"
 	if level() < int(it.level): return "Unlocks at level %d" % int(it.level)
 	if it.use == "earn" and buff_t > 10.0 and buff_pct > float(it.pct): return "A stronger boost is still active"
-	var e := _spend(int(it.price))
+	var e := _spend(price(id), it.name)
 	if e != "": return e
 	if it.use == "keep": d.goods.append(id)
 	elif it.use == "earn": buff_t = float(it.t); buff_pct = float(it.pct)
@@ -90,10 +96,11 @@ func owns(kind: String, id: String) -> bool:
 		"home": return d.homes.has(id)
 		"cloth": return d.clothes.has(id)
 	return false
-func _spend(p: int) -> String:
+func _spend(p: int, what := "Purchase") -> String:
 	if p < 0: return "Invalid price"
 	if int(d.money) < p: return "You need %s more" % Catalog.money(p - int(d.money))
-	d.money = int(d.money) - p; money_changed.emit(d.money, -p); return ""
+	d.money = int(d.money) - p; if p > 0: note(what, -p)
+	money_changed.emit(d.money, -p); return ""
 func style_price(id: String, s: Dictionary) -> int:
 	if not d.vehicles.has(id): return -1
 	var o: Dictionary = d.vehicles[id]; var c := 0
@@ -114,6 +121,7 @@ func stat(n: String) -> float:
 		"found": return d.found.size()
 		"garage": return d.vehicles.size()
 		"homes": return d.homes.size()
+		"careers": return d.rep.values().filter(func(v): return int(v) > 0).size()
 	return float(d.stats.get(n, 0.0))
 func bump(n: String, v := 1.0) -> void: d.stats[n] = float(d.stats.get(n, 0.0)) + v
 func roll_daily() -> void:

@@ -14,12 +14,27 @@ var spawn_t := 0.0
 
 func random_look() -> Dictionary:
 	var f := rng.randf() < 0.5; var a = TOPS[rng.randi() % TOPS.size()]; var b = BOTS[rng.randi() % BOTS.size()]; var sw := Catalog.SWATCH
-	var l := {"sex": "female" if f else "male", "skin": rng.randi_range(1, 4), "hair": 0 if rng.randf() < 0.75 else rng.randi() % 4, "hairstyle": "long" if f and rng.randf() < 0.8 else "short", "top": a[0], "top_p": a[1], "top_c": sw[rng.randi() % sw.size()], "top_c2": sw[rng.randi() % sw.size()], "bot": b[0], "bot_p": b[1], "bot_c": ["24344f", "101114", "5c4433", "c9a27a", "8c9299", "14213d", "8a1f4f"][rng.randi() % 7], "bot_c2": "f2b71c", "shoe": "sneaker" if rng.randf() < 0.6 else "formal", "shoe_c": ["f2f2ef", "101114", "5c4433"][rng.randi() % 3], "bag": "backpack" if rng.randf() < 0.18 else "", "glass": "clear" if rng.randf() < 0.15 else "", "hat": "sun" if rng.randf() < 0.08 else ""}
+	var l := {"sex": "female" if f else "male", "skin": rng.randi_range(2, 4), "hair": 0 if rng.randf() < 0.75 else rng.randi() % 4, "hairstyle": "long" if f and rng.randf() < 0.8 else "short", "top": a[0], "top_p": a[1], "top_c": sw[rng.randi() % sw.size()], "top_c2": sw[rng.randi() % sw.size()], "bot": b[0], "bot_p": b[1], "bot_c": ["24344f", "101114", "5c4433", "c9a27a", "8c9299", "14213d", "8a1f4f"][rng.randi() % 7], "bot_c2": "f2b71c", "shoe": "sneaker" if rng.randf() < 0.6 else "formal", "shoe_c": ["f2f2ef", "101114", "5c4433"][rng.randi() % 3], "bag": "backpack" if rng.randf() < 0.18 else "", "glass": "clear" if rng.randf() < 0.15 else "", "hat": "sun" if rng.randf() < 0.08 else ""}
 	if rng.randf() < 0.42:   # a good part of the city wears VAGRONA
 		var ks := VAG; var it: Dictionary = Catalog.CLOTHES[ks[rng.randi() % ks.size()]]; l.top = it.base; l.top_p = int(it.get("pattern", 0)); l.top_c = it.c; l.top_w = it.wear
 	return l
 const VAG := ["v_jersey", "v_jersey_cocoa", "v_college", "v_blush", "v_script", "v_bloom", "v_polo", "v_pinstripe", "v_dark", "v_train"]
 
+## vehicles left at the kerb on the wider roads
+var parked: Array[Vehicle] = []
+var park_t := 0.0
+func park(dt: float) -> void:
+	park_t -= dt; if park_t > 0.0: return
+	park_t = 0.8; var c: Vector3 = main.focus_pos()
+	for i in range(parked.size() - 1, -1, -1): if parked[i].global_position.distance_to(c) > 230.0: parked[i].queue_free(); parked.remove_at(i)
+	if parked.size() >= [2, 5, 8, 12][Config.q()]: return
+	var q := pick_edge(30.0 if main.sky.speed == 0.0 else 75.0, 190.0, 12.0); if q.is_empty(): return
+	var e: Dictionary = Roads.E[q[0]]; if e.len < 60.0: return
+	var f := rng.randf() < 0.5; var r := Roads.at(q[0], clampf(q[1], 22.0, e.len - 22.0), f); var d: Vector2 = r[1]; var id: String = ["mynah", "kaputa", "punchi_tuk", "vidhu", "horton", "punchi_tuk", "nelum_e", "yala"][rng.randi() % 8]
+	var p: Vector2 = r[0] + Vector2(d.y, -d.x) * (e.w * 0.5 - 1.12); if City.surface(p.x, p.y) != 1: return
+	var at := Vector3(p.x, 0, p.y); for v in parked: if v.global_position.distance_to(at) < 7.5: return
+	for m in main.acts.marks: if m.pos.distance_to(at) < 14.0: return
+	var pk := Catalog.PAINTS.keys(); var v := Vehicle.new().setup(id, {"paint": pk[rng.randi() % pk.size()], "rim": "9ea3aa", "finish": rng.randi() % 2}); v.remote = true; add_child(v); v.global_position = at; v.rotation.y = atan2(-d.x, -d.y); parked.append(v)
 func count(b: Array) -> int: return int(b[Config.q()] * float(Config.data.traffic))
 func _process(dt: float) -> void:
 	if not main or not main.playing: return
@@ -28,7 +43,7 @@ func _process(dt: float) -> void:
 		spawn_t = 0.35
 		if cars.size() < count([5, 9, 14, 20]): spawn_car()
 		if folk.size() < count([4, 8, 13, 18]): spawn_person()
-	var c: Vector3 = main.focus_pos()
+	park(dt); var c: Vector3 = main.focus_pos()
 	for i in range(cars.size() - 1, -1, -1):
 		var a: Dictionary = cars[i]
 		if a.v.global_position.distance_to(c) > 300.0 or a.stuck > 18.0 and a.v.global_position.distance_to(c) > 50.0: a.v.queue_free(); cars.remove_at(i)
@@ -119,6 +134,8 @@ func stroll(a: Dictionary, dt: float) -> void:
 	var mv := t - p.global_position; mv.y = 0; p.global_position = p.global_position.lerp(t, clampf(dt * 6.0, 0.0, 1.0)); p.speed = v if v > 0.0 else 0.0
 	if mv.length() > 0.003: p.rotation.y = lerp_angle(p.rotation.y, atan2(-mv.x, -mv.z), dt * 7.0)
 func clear() -> void:
+	for v in parked: v.queue_free()
+	parked.clear()
 	for a in cars: a.v.queue_free()
 	for a in folk: a.p.queue_free()
 	cars.clear(); folk.clear()

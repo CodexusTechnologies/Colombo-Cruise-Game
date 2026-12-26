@@ -62,3 +62,9 @@ for bar in range(bars):
             if r.random() < .72: m = SC[r.integers(len(SC))]; y = tone([(mid(m),1),(mid(m)*2,.12),(mid(m)*3,.1)], 1.6, .012, .45); put(y, T0+k*b, .55, .07); put(y*.35, T0+(k+.75)*b, .25, .07)
             k += d
 L_[:SR*4] += L_[n:]; R_[:SR*4] += R_[n:]; save("music", np.stack([L_[:n], R_[:n]], 1), .7)
+
+def ringtone():   # two soft marimba phrases
+    x = np.zeros(int(SR*1.9)); 
+    for i, f in enumerate((659, 784, 988, 784, 659, 784, 1175, 988)): a = int(SR*(.11*i+(.35 if i > 3 else 0))); q = np.arange(int(SR*.4)); x[a:a+len(q)] += np.exp(-q/SR*9)*(np.sin(2*np.pi*f*q/SR)+.35*np.sin(2*np.pi*f*4*q/SR)*np.exp(-q/SR*22))
+    return x
+save("ring", ringtone(), .55); q = np.arange(int(SR*.9))/SR; save("dial", (np.sin(2*np.pi*440*q)+np.sin(2*np.pi*480*q))*np.clip(q*40,0,1)*np.clip((.9-q)*40,0,1), .22)

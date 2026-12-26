@@ -32,11 +32,14 @@ func tick(focus: Vector3, all := false) -> void:
 				cells[k] = _grow(k); if cells[k]: made += 1
 				if made > 7 and not all: return
 func _grow(k: Vector2i) -> MultiMeshInstance3D:
-	var rg := RandomNumberGenerator.new(); rg.seed = hash(k); var l := []; var n: int = [0, 300, 620, 1000][Config.q()]; var shop: Array = City.meta.shops.filter(func(q): return Vector2(q.x - k.x * CELL, q.z - k.y * CELL).length() < 42.0)
+	var rg := RandomNumberGenerator.new(); rg.seed = hash(k); var l := []; var n: int = [0, 300, 620, 1000][Config.q()]; var marks: Array = City.meta.landmarks.filter(func(q): return Vector2(q.x - k.x * CELL, q.z - k.y * CELL).length() < maxf(q.w, q.d) + 24.0); var shop: Array = City.meta.shops.filter(func(q): return Vector2(q.x - k.x * CELL, q.z - k.y * CELL).length() < 42.0)
+	var pool: Dictionary = City.meta.landmarks.filter(func(q): return q.id == "park_buddha")[0]   ## no blades on the walks round the reflecting pool
 	for i in n:
 		var x := (k.x + rg.randf()) * CELL; var z := (k.y + rg.randf()) * CELL
+		if absf(x - pool.x) < 11.5 and z > pool.z and z < pool.z + 101.0: continue
+		if marks.any(func(e): var p := Vector2(x - e.x, z - e.z).rotated(deg_to_rad(e.rot)); return absf(p.x) < e.w * 0.5 + 8.5 and absf(p.y) < e.d * 0.5 + 12.5): continue
 		var q := City.surface(x, z)
-		if q == 4 or q == 3 and rg.randf() < 0.55 and City.surface(x + 1.2, z) == 3 and City.surface(x - 1.2, z) == 3 and City.surface(x, z + 1.2) == 3 and City.surface(x, z - 1.2) == 3 and not shop.any(func(e): return Vector2(e.x - x, e.z - z).length() < 27.0): l.append(Transform3D(Basis(Vector3.UP, rg.randf() * TAU).scaled(Vector3(1, rg.randf_range(0.65, 1.35), 1)), Vector3(x, 0.09, z)))
+		if q == 4 or q == 3 and rg.randf() < 0.34 and City.surface(x + 1.2, z) == 3 and City.surface(x - 1.2, z) == 3 and City.surface(x, z + 1.2) == 3 and City.surface(x, z - 1.2) == 3 and not shop.any(func(e): return Vector2(e.x - x, e.z - z).length() < 27.0): l.append(Transform3D(Basis(Vector3.UP, rg.randf() * TAU).scaled(Vector3(1, rg.randf_range(0.65, 1.35), 1)), Vector3(x, 0.09, z)))
 	if l.is_empty(): return null
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh; mm.instance_count = l.size()
 	for i in l.size(): mm.set_instance_transform(i, l[i])

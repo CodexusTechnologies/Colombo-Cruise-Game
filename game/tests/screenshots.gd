@@ -2,15 +2,16 @@ extends Node
 ## Plays the real game and saves the pictures used in the README. Not shipped.
 var m
 func shot(n: String, wait := 14) -> void:
-	for i in wait: await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("/tmp/p_%s.png" % n); print("shot ", n, " fps_ms ", int(1000.0 * get_process_delta_time()))
+	RenderingServer.render_loop_enabled = false; for i in maxi(0, wait - 6): await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true; for i in 6: await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png("/tmp/p_%s.png" % n); RenderingServer.render_loop_enabled = false; print("shot ", n, " fps_ms ", int(1000.0 * get_process_delta_time()))
 func veh(id: String, paint := "c8102e") -> void: Profile.d.vehicles[id] = {"paint": paint, "finish": 0, "rim": "9ea3aa"}; Profile.d.current = id
 func at(lat: float, lon: float, h: float) -> void: m.sky.hour = h; m.sky.paused = true; m.traffic.clear(); m.spawn_at(City.ll(lat, lon)); m.city.focus = m.body.position; m.city.stream(true)
 func cars(n: int, p := 6) -> void:
 	for i in n: m.traffic.spawn_car(true)
 	for i in p: m.traffic.spawn_person(true)
 func _ready() -> void:
-	Profile.file = "user://dev_profile.json"; Profile.d = Profile.fresh(); Profile.roll_daily(); Profile.d.first = false; m = load("res://scenes/main.tscn").instantiate(); add_child(m)
+	RenderingServer.render_loop_enabled = false; Profile.file = "user://dev_profile.json"; Profile.d = Profile.fresh(); Profile.roll_daily(); Profile.d.first = false; m = load("res://scenes/main.tscn").instantiate(); add_child(m)
 	while not m.acts or m.ui.load_c and is_instance_valid(m.ui.load_c) and m.ui.load_c.modulate.a > 0.02: await get_tree().process_frame
 	var a := OS.get_cmdline_user_args(); m.city.stream(true)
 	for q in a.slice(1): await call("s_" + q)
@@ -41,13 +42,13 @@ func s_look() -> void: m.ui.open("shop_clothing_center"); await shot("look", 12)
 func s_scenes() -> void:
 	m.ui.hud.visible = false
 	veh("punchi_tuk", "2f6fd0"); at(6.9372, 79.8500, 9.4); cars(10, 14); m.sit_in(); m.smooth_yaw = m.car.rotation.y; m.yaw = m.car.rotation.y + 0.5; m.look_t = 0; m.pitch = -0.12; for i in 25: m.look_t = 0; await get_tree().process_frame
-	await shot("pettah", 1)
+	await shot("pettah", 6)
 	veh("comet", "f2a900"); m.leave_now(); at(6.9040, 79.8497, 17.75); cars(6, 6); m.sit_in(); m.yaw = m.car.rotation.y + 0.55; m.pitch = -0.08; for i in 25: m.look_t = 0; await get_tree().process_frame
-	await shot("marine", 1)
+	await shot("marine", 6)
 	veh("royale", "0b0c0f"); m.leave_now(); at(6.9200, 79.8468, 20.6); cars(12, 6); m.sit_in(); m.car.lights = true; m.yaw = m.car.rotation.y + 0.3; m.pitch = -0.08; for i in 25: m.look_t = 0; await get_tree().process_frame
-	await shot("night", 1)
+	await shot("night", 6)
 	m.sky.rain = 0.9; m.sky.rain_goal = 0.9; for i in 25: m.look_t = 0; await get_tree().process_frame
-	await shot("rain", 1); m.sky.rain = 0; m.sky.rain_goal = 0
+	await shot("rain", 40); m.sky.rain = 0; m.sky.rain_goal = 0
 func s_people() -> void:
 	m.ui.hud.visible = false; at(6.9366, 79.8527, 9.6); m.sky.update(0.0); m.city.set_night(0.0, 0.8); m.body.visible = false; m.set_process(false); m.traffic.set_process(false); var l := Roads.lane(m.car.global_position, 6.0); var f := Vector3(-sin(l[1]), 0, -cos(l[1])); var r := Vector3(-f.z, 0, f.x); m.car.visible = false
 	for i in 6:
@@ -99,3 +100,13 @@ func s_near() -> void:
 	await store("st_wear", "clothing_center", Vector3(-15, 3.2, 27), Vector3(0, 4.6, 8), 16.6); await store("st_wear_in", "clothing_center", Vector3(3, 1.75, 6.5), Vector3(-9, 1.5, 1), 16.6, 62); await store("st_cars_night", "vehicle_center", Vector3(16, 2.6, 27), Vector3(0, 4.6, 8), 19.6); await store("st_juice", "flaventia", Vector3(7, 1.7, 1), Vector3(16, 1.5, -2), 10.0, 60); await store("st_books", "publications", Vector3(-2, 1.8, 7), Vector3(9, 1.3, -4), 10.0, 62)
 	await free_cam("halt", halt(20), Vector3(-6.5, 1.9, 6.0), Vector3(1.0, 1.4, 0), 9.5)
 	var l: Dictionary = Activities.landmark("town_hall"); await free_cam("park", Transform3D(Basis(), Vector3(l.x, 0, l.z + 150)), Vector3(0, 1.5, 0), Vector3(-10, 9, -100), 16.4, 58)
+
+func s_ui2() -> void:
+	Profile.d.money = 48250; Profile.d.xp = 9000; Profile.d.rep = {"flaventia": 190, "ewowe": 75, "xivix": 20}; Profile.d.texts = [["flaventia", "Two more orders came in. Can you help?"]]
+	m.ui.open("menu_careers"); await shot("u_careers", 5); m.ui.biz = "flaventia"; m.ui.open("menu_careers"); await shot("u_jobs", 5); m.ui.biz = ""
+	m.ui.open("menu_journal"); await shot("u_journal", 5); m.ui.open("shop_ewowe"); await shot("u_ewowe", 5); m.ui.open("shop_flaventia"); await shot("u_flav", 5); m.ui.close_all()
+	m.ui.open("phone"); await shot("u_phone", 5); m.ui.phone.go("calls"); await shot("u_calls", 5); m.ui.phone.go("jobs", "xivix"); await shot("u_pjobs", 5); m.ui.phone.go("talk", ["ewowe", "offer"]); await shot("u_talk", 5); m.ui.phone.go("store"); await shot("u_pstore", 5); m.ui.phone.go("weather"); await shot("u_pwea", 5); m.ui.close_all()
+func s_games() -> void:
+	m.traffic.clear(); Config.data.quality = 0
+	for k in MiniGame.NAME: m.ui.play(k, 2, Careers.ORDER[hash(k) % Careers.ORDER.size()], func(_s): pass); await shot("g_" + k, 8)
+	m.ui.close_all()

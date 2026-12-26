@@ -20,6 +20,8 @@ var lamp_nodes: Array[OmniLight3D] = []
 var tree_mesh := {}
 var lamp_mesh: Mesh
 var bench_mesh: Mesh
+var bush_mesh: Mesh
+var poles := {}   ## chunk: list of [position, next position or null, along]
 var train: Node3D
 var rail := PackedVector2Array(); var rail_len := 0.0; var train_s := 200.0; var train_v := 14.0
 var shop_nodes := {}
@@ -58,7 +60,9 @@ static func area_name(p: Vector3) -> String:
 
 func _ready() -> void:
 	load_data()
-	gm = {"asphalt": Mats.ground("asphalt", "asphalt_n", 0.22, 0.86, Color(0.78, 0.78, 0.80), 1.0), "walk": Mats.ground("paving", "paving_n", 0.33, 0.85, Color(0.95, 0.92, 0.88), 0.5, 0.2), "green": Mats.ground("grass", "grass_n", 0.30, 0.95, Color(0.92, 1.0, 0.82), 0.0, 0.5), "ground": Mats.ground("grass", "grass_n", 0.24, 0.95, Color(0.95, 0.96, 0.72), 0.2, 0.7), "beach": Mats.ground("sand", "sand_n", 0.2, 0.95, Color.WHITE, 0.0, 0.3), "rail": Mats.ground("ground", "asphalt_n", 0.5, 0.95, Color(0.55, 0.5, 0.48), 0.0, 0.3)}
+	gm = {"asphalt": Mats.ground("asphalt", "asphalt_n", 0.36, 0.88, Color(1.42, 1.38, 1.32), 1.0, 0.30, 1.0), "walk": Mats.ground("paving", "paving_n", 0.33, 0.85, Color(0.92, 0.89, 0.85), 0.5, 0.2, 0.0, 1.0), "green": Mats.ground("grass", "grass_n", 0.30, 0.95, Color(0.90, 0.88, 0.74), 0.0, 0.5), "ground": Mats.ground("grass", "grass_n", 0.24, 0.95, Color(0.88, 0.84, 0.66), 0.2, 0.7), "beach": Mats.ground("sand", "sand_n", 0.2, 0.95, Color.WHITE, 0.0, 0.3), "rail": Mats.ground("ground", "asphalt_n", 0.5, 0.95, Color(0.55, 0.5, 0.48), 0.0, 0.3)}
+	gm.ground.set_shader_parameter("tex2", Mats.tex("ground")); gm.ground.set_shader_parameter("mix2", 0.72); gm.green.set_shader_parameter("tex2", Mats.tex("ground")); gm.green.set_shader_parameter("mix2", 0.16)
+	Roads.init(); _poles(); bush_mesh = _bush()
 	far_mat = Mats.facade(-1); far_mat.set_shader_parameter("fixed_style", -1)
 	for k in ["rain", "palm", "flower"]: tree_mesh[k] = [_prop("tree_" + k), _prop("tree_" + k + "_far")]
 	lamp_mesh = _prop("lamp"); bench_mesh = _prop("bench")
@@ -76,16 +80,35 @@ func _ready() -> void:
 	for i in 5:
 		var c2: Node3D = load("res://assets/models/props/train.glb").instantiate(); Mats.apply(c2, {"train_body": Mats.std(Color(0.10, 0.22, 0.55), 0.35), "train_band": Mats.std(Color(0.92, 0.90, 0.82), 0.35), "lamp_light": Mats.glow(Color(1, 0.95, 0.8), 2.0)}); train.add_child(c2)
 
+## concrete posts and sagging wires along the smaller streets
+func _poles() -> void:
+	var CH: float = meta.chunk
+	for ek in Roads.E.size():
+		var e: Dictionary = Roads.E[ek]
+		if e.w > 11.5 or e.w < 6.0 or e.len < 45.0: continue
+		var n := int(e.len / 30.0); var prev = null; var sd := 1.0 if int(e.p[0].x * 7.0) & 1 else -1.0
+		for i in n + 1:
+			var q := Roads.at(ek, clampf(float(i) / n * e.len, 7.0, e.len - 7.0)); var d: Vector2 = q[1]; var p: Vector2 = q[0] + Vector2(-d.y, d.x) * sd * (e.w * 0.5 + 0.55)
+			if surface(p.x, p.y) < 2: prev = null; continue
+			var w := Vector3(p.x, 0.1, p.y); poles.get_or_add("%d,%d" % [int(floorf(p.x / CH)), int(floorf(p.y / CH))], []).append([w, prev, atan2(-d.x, -d.y)]); prev = w
+func _bush() -> Mesh:
+	var rg := RandomNumberGenerator.new(); rg.seed = 5; var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array()
+	for i in 34:
+		var a := rg.randf() * TAU; var e := rg.randf_range(0.0, 1.35); var o := Vector3(cos(a) * cos(e), sin(e) * 0.95 + 0.12, sin(a) * cos(e)); var c := o * 0.36; var s := rg.randf_range(0.26, 0.40); var b := Basis(Vector3.UP, rg.randf() * TAU) * Basis(Vector3.RIGHT, rg.randf_range(-0.9, 0.9))
+		var q := [c + b * Vector3(-s, -s, 0), c + b * Vector3(-s, s, 0), c + b * Vector3(s, s, 0), c + b * Vector3(s, -s, 0)]
+		for j in [0, 1, 2, 0, 2, 3]: v.append(q[j]); n.append(o.normalized()); u.append([Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(1, 1)][j])
+	var m := _arr([v, n, u]); var mt := Mats.foliage("leaf_rain", 0.4); mt.set_shader_parameter("crown", 0.75); m.surface_set_material(0, mt); return m
+
 func _prop(n: String) -> Mesh:
 	var s: Node3D = load("res://assets/models/props/%s.glb" % n).instantiate(); var m: Mesh = s.find_children("*", "MeshInstance3D", true, false)[0].mesh.duplicate()
 	for i in m.get_surface_count():
 		var nm: String = m.surface_get_material(i).resource_name; var mt: Material
 		match nm:
-			"bark": mt = Mats.textured("bark", Color(0.72, 0.78, 0.82), 0.6, 0.95)
+			"bark": mt = Mats.textured("bark", Color(1.25, 1.22, 1.15), 0.6, 0.95)
 			"coconut": mt = Mats.std(Color(0.80, 0.48, 0.10), 0.45)
 			"leaf_card":
 				var kind := "rain" if n.contains("rain") else ("palm" if n.contains("palm") else "flower"); mt = Mats.foliage("leaf_" + kind, 1.0 if kind != "palm" else 1.5); mt.set_shader_parameter("crown", {"rain": 11.0, "palm": 10.0, "flower": 6.0}[kind])
-			"lamp_pole": mt = Mats.std(Color(0.13, 0.16, 0.17), 0.45, 0.6)
+			"lamp_pole": mt = Mats.std(Color(0.46, 0.48, 0.49), 0.5, 0.55)
 			"lamp_light": mt = lamp_glow()
 			_: mt = Mats.get_mat(nm)
 		m.surface_set_material(i, mt)
@@ -159,7 +182,7 @@ func _ground(k: String) -> void:
 		for i in v.size(): v[i] = Vector3(a[i * 2], y, a[i * 2 + 1])
 		_arr([v, nn], m, gm[n])
 	var q := []
-	if c.has("curb"): _wall(floats(c.curb), 0.13, -0.02, m, Mats.get_mat("concrete"), false)
+	if c.has("curb"): _wall(floats(c.curb), 0.13, -0.02, m, Mats.get_mat("kerb"), false)
 	if c.has("shore"): _wall(floats(c.shore), 0.42, -4.0, m, Mats.get_mat("stone"), true)
 	if m.get_surface_count():
 		var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
@@ -186,7 +209,20 @@ func _landmarks() -> void:
 		for mi in g.find_children("*", "MeshInstance3D", true, false):
 			var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var cs := CollisionShape3D.new(); var sp := ConcavePolygonShape3D.new(); sp.set_faces(mi.mesh.get_faces()); sp.backface_collision = true; b.name = "solid"; cs.shape = sp; b.add_child(cs); mi.add_child(b)
 		if shop: Stores.dress(g, l.id)
-	_lotus_lights()
+	_grounds(); _lotus_lights()
+## paved grounds round every landmark, kept off roads and pavements
+func _grounds() -> void:
+	var v := PackedVector3Array(); var n := PackedVector3Array()
+	for l in meta.landmarks:
+		if l.id in ["galle_face_pier", "seema_malaka"]: continue
+		var b := Basis(Vector3.UP, deg_to_rad(l.rot)); var hw := ceilf(float(l.w) * 0.25 + 4.0); var hd := ceilf(float(l.d) * 0.25 + 6.0)
+		for i in range(-hw, hw):
+			for j in range(-hd, hd):
+				var c := Vector3(l.x, 0, l.z) + b * Vector3(i * 2.0 + 1.0, 0, j * 2.0 + 1.0); var s := surface(c.x, c.z)
+				if s != 3 and s != 4: continue
+				if absf(i + 0.5) / hw > 0.6 and absf(j + 0.5) / hd > 0.6 and (absf(i + 0.5) / hw - 0.6) + (absf(j + 0.5) / hd - 0.6) > 0.55: continue
+				for q in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]: v.append(c + b * Vector3(q[0], 0, q[1]) + Vector3.UP * 0.112); n.append(Vector3.UP)
+	var mi := MeshInstance3D.new(); mi.mesh = _arr([v, n], null, Mats.ground("paving", "paving_n", 0.33, 0.8, Color(1.02, 0.98, 0.92), 0.4, 0.2, 0.0, 0.6)); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 
 var lotus_l: Array[Light3D] = []
 func _lotus_lights() -> void:
@@ -265,7 +301,7 @@ class Surf:
 	func size() -> int: return v.size()
 
 func _build(k: String) -> Dictionary:
-	var c: Dictionary = meta.chunks[k]; var out := {"mesh": null, "mark": null, "body": [], "multi": []}; var F := Surf.new(); var R := Surf.new(); var S := Surf.new(); var P := Surf.new(); var G := Surf.new(); var A := Surf.new(); var T := Surf.new(); var V := Surf.new(); var C := Surf.new()
+	var c: Dictionary = meta.chunks[k]; var out := {"mesh": null, "mark": null, "body": [], "multi": []}; var F := Surf.new(); var R := Surf.new(); var S := Surf.new(); var P := Surf.new(); var G := Surf.new(); var A := Surf.new(); var T := Surf.new(); var V := Surf.new(); var C := Surf.new(); var Y := Surf.new(); var W2 := Surf.new(); var bush := []
 	var hp := []
 	if c.has("halt"): var ha := floats(c.halt); for i in range(0, ha.size(), 4): hp.append(Vector2(ha[i], ha[i + 1]))
 	if c.has("bld"):
@@ -273,6 +309,7 @@ func _build(k: String) -> Dictionary:
 		for i in range(0, a.size(), 8):
 			var w := a[i + 2]; var d := a[i + 3]; var h := a[i + 5]; var st := int(a[i + 6]); var r := a[i + 7]; var b := Transform3D(Basis(Vector3.UP, -a[i + 4]), Vector3(a[i], 0.1, a[i + 1])); var rg := RandomNumberGenerator.new(); rg.seed = int(r * 1e6)
 			for q in [F, R, S, P, G, A, T, V]: q.b = b; q.seed = r
+			Y.b = b; _yard(Y, P, st, r, w, d, b, rg, bush, t0(st, r))
 			var t := tint(st, r); F.col = Color(t.r, t.g, t.b, st / 8.0); P.col = t * 0.9; R.col = Color.WHITE
 			var bs := BoxShape3D.new(); bs.size = Vector3(w, maxf(h, 4.0), d); out.body.append([bs, b.translated_local(Vector3(0, h / 2, 0))])
 			match st:
@@ -292,7 +329,9 @@ func _build(k: String) -> Dictionary:
 					F.box(0, 0, 0, w, h, d, 0.0, 15); var y1 := 3.1; var bw := w * (0.86 if r > 0.4 else 0.42); var two := r <= 0.4
 					while y1 < h - 1.0:
 						for sx_ in ([-0.26, 0.26] if two else [0.0]):
-							P.col = Color(0.90, 0.88, 0.84); P.box(sx_ * w, y1 - 0.02, d / 2 + 0.7, bw, 0.18, 1.4); G.box(sx_ * w, y1 + 0.16, d / 2 + 1.36, bw, 0.95, 0.04, 0, 1)
+							P.col = Color(0.90, 0.88, 0.84); P.box(sx_ * w, y1 - 0.02, d / 2 + 0.7, bw, 0.18, 1.4); G.box(sx_ * w, y1 + 0.16, d / 2 + 1.36, bw, 0.92, 0.04, 0, 3); P.col = Color(0.32, 0.33, 0.35); P.box(sx_ * w, y1 + 1.06, d / 2 + 1.36, bw, 0.05, 0.07); for e_ in [-0.5, 0.0, 0.5]: P.box(sx_ * w + e_ * (bw - 0.1), y1 + 0.16, d / 2 + 1.36, 0.05, 0.92, 0.05, 0, 13)
+							if rg.randf() < 0.35: _laundry(P, sx_ * w, y1, d / 2 + 1.0, bw, rg)
+							for sd_ in [-1.0, 1.0]: P.col = Color(0.32, 0.33, 0.35); P.box(sx_ * w + sd_ * bw * 0.5, y1 + 1.06, d / 2 + 0.7, 0.05, 0.05, 1.35)
 						y1 += 3.1
 					P.col = t * 0.95; P.box(0, h, 0, w + 0.4, 1.0, d + 0.4); P.box(w * 0.2, h + 1.0, -d * 0.15, 4.5, 2.8, 4.5); P.col = Color(0.03, 0.03, 0.035); P.box(-w * 0.2, h + 1.0, 0, 1.6, 1.7, 1.6); P.box(-w * 0.2 + 2.0, h + 1.0, 0, 1.6, 1.7, 1.6)
 					if h > 18.0 and rg.randf() < 0.28:   # roof board on a steel frame
@@ -317,7 +356,7 @@ func _build(k: String) -> Dictionary:
 					P.col = Color(0.03, 0.03, 0.035); P.box(w * 0.22, h + 0.85, -d * 0.2, 1.3, 1.5, 1.3); P.col = Color(0.82, 0.82, 0.80); P.box(-w * 0.28, h * 0.72, d / 2 + 0.25, 0.9, 0.6, 0.45)
 					if r > 0.72: R.hip(h + 0.1, w, d, 2.1, 0.5)
 					elif h > 8.0 and rg.randf() < 0.13: P.col = Color(0.16, 0.17, 0.18); for sx_ in [-0.36, 0.36]: P.box(sx_ * w * 0.8, h + 0.85, d / 2 - 0.9, 0.14, 1.2, 0.14); _screen(P, A, Vector3(0, h + 1.5 + w * 0.2, d / 2 - 0.7), 0.0, w * 0.8, false, rg)
-					elif h > 9.5 and rg.randf() < 0.3: _screen(P, T, Vector3((w * 0.5 - 0.9) * (1 if r > 0.4 else -1), 6.2, d / 2 + 0.75), 0.0, 1.5, true, rg)
+					elif h > 9.5 and rg.randf() < 0.45: _screen(P, T, Vector3((w * 0.5 - 0.9) * (1 if r > 0.4 else -1), 6.2, d / 2 + 0.75), 0.0, 1.5, true, rg)
 				3:
 					F.box(0, 0, 0, w, h - 0.6, d, 0.0, 15); R.hip(h - 0.6, w, d, minf(w, d) * 0.3, 0.9); P.col = t * 0.96; P.box(0, h - 0.8, 0, w + 1.6, 0.2, d + 1.6)
 					P.col = Color(0.94, 0.93, 0.90); P.box(-w * 0.2, 2.7, d / 2 + 1.6, w * 0.45, 0.25, 3.2)
@@ -328,6 +367,15 @@ func _build(k: String) -> Dictionary:
 					F.box(0, 0, 0, w, h, d, 0.0, 15); P.col = Color(0.95, 0.94, 0.90); P.box(0, h, 0, w + 0.9, 0.5, d + 0.9); P.box(0, 4.5, 0, w + 0.4, 0.3, d + 0.4, 0, 15); R.hip(h + 0.5, w, d, minf(w, d) * 0.24, 0.2); var nc := maxi(3, int(w / 3.6)); var fp := b * Vector3(0, 0, d / 2 + 2.0); if hp.any(func(q): return q.distance_to(Vector2(fp.x, fp.z)) < w / 2 + 4.5): continue
 					for s in nc + 1: P.box((float(s) / nc - 0.5) * (w - 0.6), 0, d / 2 + 2.0, 0.5, 4.5, 0.5, 0, 15)
 					P.box(0, 4.5, d / 2 + 1.2, w, 0.4, 2.4)
+	for q in poles.get(k, []): _pole(P, W2, q)
+	var kq := k.split(","); var rb := RandomNumberGenerator.new(); rb.seed = hash(k); var bl := floats(c.bld) if c.has("bld") else PackedFloat32Array()
+	for i in 90:   # wild shrubs on open ground
+		var x := (int(kq[0]) + rb.randf()) * float(meta.chunk); var z := (int(kq[1]) + rb.randf()) * float(meta.chunk); var ok := surface(x, z) == 3 and surface(x + 2, z) == 3 and surface(x - 2, z) == 3 and surface(x, z + 2) == 3 and surface(x, z - 2) == 3
+		for j in range(0, bl.size(), 8):
+			if not ok: break
+			if Vector2(bl[j] - x, bl[j + 1] - z).length() < maxf(bl[j + 2], bl[j + 3]) * 0.62 + 1.0: ok = false
+		if ok and not meta.landmarks.any(func(q): return Vector2(q.x - x, q.z - z).length() < 60.0) and not meta.shops.any(func(q): return Vector2(q.x - x, q.z - z).length() < 34.0): var sc := rb.randf_range(0.6, 2.2); bush.append(Transform3D(Basis(Vector3.UP, rb.randf() * TAU).scaled(Vector3(sc, sc * rb.randf_range(0.6, 1.2), sc)), Vector3(x, 0.08, z)))
+	if bush.size(): out.multi.append([_multi(bush_mesh, bush), 0.0, 130.0])
 	_street(c, P, A, T, G, C, S, out)
 	if F.size() or P.size():
 		var m := ArrayMesh.new(); if F.size(): _arr([F.v, F.n, F.u, F.c, F.u2], m, _mat("facade"))
@@ -339,6 +387,8 @@ func _build(k: String) -> Dictionary:
 		if T.size(): _arr([T.v, T.n, T.u, null, T.u2], m, Mats.ads(true))
 		if V.size(): _arr([V.v, V.n, V.u], m, _mat("window"))
 		if C.size(): _arr([C.v, C.n, C.u], m, Mats.get_mat("glass_clear"))
+		if Y.size(): _arr([Y.v, Y.n], m, _mat("yard"))
+		if W2.size(): _arr([W2.v, W2.n], m, _mat("wire"))
 		out.mesh = m
 	if c.has("mark"):
 		var a := floats(c.mark); var v := PackedVector3Array(); var n := PackedVector3Array(); var cc := PackedColorArray()
@@ -367,9 +417,58 @@ func _build(k: String) -> Dictionary:
 			if l > 0.4 and not on_pier((p + q) / 2): var bx := BoxShape3D.new(); bx.size = Vector3(0.5, 4, l); out.body.append([bx, Transform3D(Basis.looking_at(q - p), (p + q) / 2 + Vector3.UP * 2)])
 	return out
 
+static func t0(st: int, r: float) -> Color: return tint(st, r)
+## paved forecourt up to the pavement, planting, air conditioners, pipes and vents
+func _yard(Y: Surf, P: Surf, st: int, r: float, w: float, d: float, b: Transform3D, rg: RandomNumberGenerator, bush: Array, t: Color) -> void:
+	var reach := 9.0
+	for i in 5:
+		var x := (i / 4.0 - 0.5) * (w - 0.6); var z := 0.0
+		while z < reach:
+			var q := b * Vector3(x, 0, d / 2 + z); var s := surface(q.x, q.z)
+			if s != 3 and s != 4: break
+			z += 0.5
+		reach = minf(reach, z)
+	reach += 0.6; var o := Y.v.size(); Y.quad(Vector3(-w / 2 - 0.9, 0.018, d / 2 + reach), Vector3(-w / 2 - 0.9, 0.018, -d / 2 - 0.9), Vector3(w / 2 + 0.9, 0.018, -d / 2 - 0.9), Vector3(w / 2 + 0.9, 0.018, d / 2 + reach), w, 0, d)
+	if reach > 2.2 and st != 2:
+		for i in int(w / 1.1):
+			if rg.randf() < 0.55 and absf((i + 0.5) * 1.1 - w * 0.5) > 1.6: var sc := rg.randf_range(0.7, 1.35); bush.append(b * Transform3D(Basis(Vector3.UP, rg.randf() * TAU).scaled(Vector3(sc, sc * rg.randf_range(0.8, 1.3), sc)), Vector3((i + 0.5) * 1.1 - w * 0.5, 0.05, d / 2 + (0.75 if st != 1 else 0.6))))
+	if reach > 3.4 and (st == 1 or st == 4 and reach > 5.0 or st == 0 and r > 0.7):   # boundary wall with piers, a gate and greenery behind it
+		var wz := d / 2 + reach - 1.0; var gx := w * (0.26 if r > 0.5 else -0.26); var gw := 3.6; var wc := t.lerp(Color(0.80, 0.78, 0.72), 0.55); var hh := 1.35 + 0.7 * fmod(r * 7.0, 1.0)
+		for e in [[-w / 2 - 0.6, gx - gw / 2], [gx + gw / 2, w / 2 + 0.6]]:
+			var l: float = e[1] - e[0]
+			if l < 0.8: continue
+			P.col = wc; P.box((e[0] + e[1]) / 2, 0, wz, l, hh, 0.18); P.col = wc * 0.86; P.box((e[0] + e[1]) / 2, hh, wz, l + 0.1, 0.09, 0.28)
+			for i in int(l / 3.2) + 2: P.col = wc * 1.04; P.box(lerpf(e[0], e[1], i / float(int(l / 3.2) + 1)), 0, wz, 0.34, hh + 0.22, 0.34)
+			for i in int(l / 1.5):
+				if rg.randf() < 0.7: var sc := rg.randf_range(1.2, 2.5); bush.append(b * Transform3D(Basis(Vector3.UP, rg.randf() * TAU).scaled(Vector3(sc, sc * rg.randf_range(0.9, 1.5), sc)), Vector3(e[0] + 0.8 + i * 1.5, 0.1, wz - 0.9)))
+		P.col = [Color(0.10, 0.22, 0.30), Color(0.16, 0.17, 0.18), Color(0.30, 0.13, 0.08)][int(r * 97.0) % 3]; for i in 15: P.box(gx - gw / 2 + 0.2 + i * (gw - 0.4) / 14.0, 0.12, wz, 0.05, hh - 0.15, 0.05, 0, 15)
+		for y in [0.25, hh - 0.2]: P.box(gx, y, wz, gw - 0.3, 0.07, 0.06)
+	if st == 0: return
+	var h := 3.1 if st == 1 else 3.3; var fl := int((3 if st == 3 else 6)); P.col = Color(0.74, 0.74, 0.71)
+	for s in 2:   # outdoor units on brackets along the side walls
+		var sx_ := 1.0 if s else -1.0
+		for i in 3:
+			if rg.randf() < 0.45: continue
+			var y := h * (1 + rg.randi() % 2) - 0.75; var z := rg.randf_range(-0.36, 0.36) * d; P.col = Color(0.76, 0.76, 0.73) * rg.randf_range(0.75, 1.0); P.box(sx_ * (w / 2 + 0.22), y, z, 0.34, 0.58, 0.82); P.col = Color(0.10, 0.10, 0.11); P.box(sx_ * (w / 2 + 0.392), y + 0.06, z - 0.12, 0.012, 0.46, 0.46, 0, 15); P.col = Color(0.55, 0.55, 0.53); P.box(sx_ * (w / 2 + 0.05), 0.2, z + 0.5, 0.05, y + 0.2, 0.05, 0, 15); P.col = Color(0.25, 0.25, 0.26); P.box(sx_ * (w / 2 + 0.2), y - 0.05, z, 0.4, 0.05, 0.6)
+	P.col = Color(0.60, 0.60, 0.57); for sx_ in [-1.0, 1.0]: P.box(sx_ * (w / 2 - 0.35), 0.0, d / 2 + 0.07, 0.10, h * (2 if st == 2 else 1.9) - 0.4, 0.10, 0, 15)
+	if st == 2 and rg.randf() < 0.6: P.col = Color(0.74, 0.74, 0.71); var y2 := h * 1.0 + 0.55; P.box(rg.randf_range(-0.3, 0.3) * w, y2, d / 2 + 0.24, 0.82, 0.56, 0.32); P.col = Color(0.12, 0.12, 0.13)
+func _laundry(P: Surf, x: float, y: float, z: float, bw: float, rg: RandomNumberGenerator) -> void:
+	var n := rg.randi_range(2, 5); var x0 := x + rg.randf_range(-0.4, 0.1) * bw; P.col = Color(0.5, 0.5, 0.5); P.box(x0 + n * 0.28, y + 2.02, z, n * 0.6, 0.012, 0.012)
+	for i in n: P.col = Color.from_hsv(rg.randf(), rg.randf_range(0.1, 0.7), rg.randf_range(0.45, 0.95)); P.box(x0 + i * 0.56, y + 2.02 - rg.randf_range(0.6, 1.0), z, 0.44, rg.randf_range(0.6, 1.0), 0.015, 0, 3)
+func _pole(P: Surf, W2: Surf, q: Array) -> void:
+	var b := Transform3D(Basis(Vector3.UP, q[2]), q[0]); P.b = b; P.col = Color(0.52, 0.51, 0.48); P.box(0, 0, 0, 0.26, 4.2, 0.22, 0, 15); P.box(0, 4.2, 0, 0.20, 3.9, 0.17); P.col = Color(0.30, 0.24, 0.19); P.box(0, 7.5, 0, 1.7, 0.10, 0.10); P.box(0, 6.9, 0, 1.1, 0.09, 0.09); P.col = Color(0.72, 0.70, 0.66)
+	for x in [-0.75, -0.3, 0.3, 0.75]: P.box(x, 7.6, 0, 0.07, 0.14, 0.07)
+	if int(q[0].x) % 5 == 0: P.col = Color(0.42, 0.46, 0.46); P.box(0.0, 5.4, 0.34, 0.62, 0.95, 0.46); P.col = Color(0.3, 0.33, 0.33); for x in [-0.36, 0.36]: P.box(x, 5.5, 0.34, 0.06, 0.75, 0.36)
+	if q[1] == null: return
+	W2.b = Transform3D(); var a: Vector3 = q[0]; var e: Vector3 = q[1]; var s := (e - a).cross(Vector3.UP).normalized()
+	for w in [[-0.75, 7.72, 0.55, 0.012], [-0.3, 7.72, 0.62, 0.012], [0.3, 7.72, 0.5, 0.012], [0.75, 7.72, 0.66, 0.012], [0.12, 6.3, 0.75, 0.024], [0.16, 5.9, 0.95, 0.018]]:
+		for i in 8:
+			var k0 := i / 8.0; var k1 := (i + 1) / 8.0; var p0: Vector3 = a.lerp(e, k0) + s * w[0] + Vector3.UP * (w[1] - 4.0 * k0 * (1.0 - k0) * w[2]); var p1: Vector3 = a.lerp(e, k1) + s * w[0] + Vector3.UP * (w[1] - 4.0 * k1 * (1.0 - k1) * w[2])
+			var up: Vector3 = Vector3.UP * w[3]; var sd: Vector3 = s * w[3]; W2.quad(p0 - up, p0 + up, p1 + up, p1 - up, 1, 0, 1); W2.quad(p1 - up, p1 + up, p0 + up, p0 - up, 1, 0, 1); W2.quad(p0 - sd, p0 + sd, p1 + sd, p1 - sd, 1, 0, 1); W2.quad(p1 - sd, p1 + sd, p0 + sd, p0 - sd, 1, 0, 1)
+
 ## which family brand owns each of the 32 sign designs
-const BRAND_OF := [0, 1, 2, 3, 4, 5, 0, 3, 1, 6, 4, 7, 0, 5, 2, 3, 8, 0, 1, 4, 3, 6, 5, 2, 0, 9, 1, 3, 7, 4, 0, 5]
-const BRAND_C := ["b8d400", "0a6fd0", "1a1fd8", "141416", "202833", "1c6a16", "0a1f6a", "c00d0a", "4a1a90", "3a34b8"]
+const BRAND_OF := [1, 2, 0, 3, 4, 5, 1, 3, 2, 7, 4, 8, 1, 5, 0, 3, 9, 1, 2, 4, 3, 10, 5, 0, 1, 6, 2, 3, 8, 4, 1, 5]
+const BRAND_C := ["1a1fd8", "b8d400", "0a6fd0", "141416", "202833", "1c6a16", "3a34b8", "0a1f6a", "c00d0a", "4a1a90", "0000d8"]
 
 ## a framed digital board at a point of the current building, w metres wide
 func _screen(P: Surf, A: Surf, at: Vector3, yaw: float, w: float, tall: bool, rg: RandomNumberGenerator, first := 0, count := 0) -> void:
@@ -429,8 +528,10 @@ func _mat(n: String) -> Material:
 			"plain": m = Mats.textured("plaster", Color(0.92, 0.92, 0.92), 0.2, 0.9); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
 			"roof": m = Mats.get_mat("roof_tile")
 			"sign": m = StandardMaterial3D.new(); m.albedo_texture = Mats.tex("signs"); m.roughness = 0.5; m.emission_enabled = true; m.emission_texture = Mats.tex("signs"); m.emission_energy_multiplier = 0.0; sign_m = m
-			"rail": m = Mats.std(Color(0.42, 0.55, 0.58), 0.1, 0.4); m.emission_enabled = true; m.emission = Color(1.0, 0.8, 0.5); m.emission_energy_multiplier = 0.0; rail_m = m
+			"rail": m = Mats.glass(Color(0.20, 0.30, 0.31, 0.45)); m.emission_enabled = true; m.emission = Color(1.0, 0.8, 0.5); m.emission_energy_multiplier = 0.0; rail_m = m
 			"window": m = StandardMaterial3D.new(); m.albedo_texture = load("res://assets/brands/windows.jpg"); m.albedo_color = Color(0.75, 0.75, 0.75); m.roughness = 0.08; m.metallic_specular = 0.7; m.emission_enabled = true; m.emission_texture = m.albedo_texture; m.emission_energy_multiplier = 0.30; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; win_m = m
+			"yard": m = Mats.ground("concrete", "plaster_n", 0.30, 0.9, Color(0.86, 0.85, 0.82), 0.4, 0.3, 0.0, 1.0)
+			"wire": m = Mats.std(Color(0.02, 0.02, 0.022), 0.7)
 			"mark": m = StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.7
 		_mc[n] = m
 	var r: Material = _mc[n]; _mx.unlock(); return r

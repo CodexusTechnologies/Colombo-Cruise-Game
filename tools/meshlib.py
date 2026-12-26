@@ -3,7 +3,22 @@ import json, math, struct
 import numpy as np
 
 class Mesh:
-    def __init__(s): s.f = {}; s.stack = [np.eye(4)]
+    def __init__(s): s.f = {}; s.stack = [np.eye(4)]; s.raw = {}
+    def put(s, mat, V, F):
+        """adds a smooth indexed surface, used by the sculpted statues"""
+        m = s.stack[-1]; V = np.asarray(V, float) @ m[:3,:3].T + m[:3,3]; F = np.asarray(F)
+        if np.linalg.det(m[:3,:3]) < 0: F = F[:, ::-1]
+        fn = np.cross(V[F[:,1]]-V[F[:,0]], V[F[:,2]]-V[F[:,0]]); N = np.zeros_like(V)
+        for j in range(3): np.add.at(N, F[:,j], fn)
+        N /= np.maximum(1e-12, np.linalg.norm(N, axis=1))[:,None]; s.raw.setdefault(mat, []).append((V, N, F, V[:, :2]))
+    def figure(s, mat, V, F, N, C):
+        """adds a sculpted surface with its own fine normals and the shade C of its creases"""
+        m = s.stack[-1]; V = np.asarray(V, float) @ m[:3,:3].T + m[:3,3]; N = np.asarray(N, float) @ np.linalg.inv(m[:3,:3]); N /= np.maximum(1e-9, np.linalg.norm(N, axis=1))[:,None]; F = np.asarray(F)
+        if np.linalg.det(m[:3,:3]) < 0: F = F[:, ::-1]
+        u = np.unique(F); r = np.zeros(len(V), int); r[u] = np.arange(len(u)); s.raw.setdefault(mat, []).append((V[u], N[u], r[F], V[u][:, :2], np.asarray(C)[u]))
+    def add(s, mat, V, N, U, I):
+        """adds ready made arrays, such as a tree"""
+        m = s.stack[-1]; V = np.asarray(V, float) @ m[:3,:3].T + m[:3,3]; N = np.asarray(N, float) @ m[:3,:3].T; N /= np.maximum(1e-9, np.linalg.norm(N, axis=1))[:,None]; s.raw.setdefault(mat, []).append((V, N, np.asarray(I).reshape(-1, 3), np.asarray(U, float)))
     def push(s, x=0, y=0, z=0, ry=0, rx=0, rz=0, sc=1):
         c, n = math.cos, math.sin; ry, rx, rz = map(math.radians, (ry, rx, rz))
         Ry = np.array([[c(ry),0,n(ry)],[0,1,0],[-n(ry),0,c(ry)]]); Rx = np.array([[1,0,0],[0,c(rx),-n(rx)],[0,n(rx),c(rx)]]); Rz = np.array([[c(rz),-n(rz),0],[n(rz),c(rz),0],[0,0,1]])
@@ -100,6 +115,11 @@ class Mesh:
                     if k not in seen: seen[k] = len(V); V.append(p); N.append(nn); U.append(uv)
                     I.append(seen[k])
             out[mat] = (np.array(V, np.float32), np.array(N, np.float32), np.array(U, np.float32), np.array(I, np.uint32))
+        for mat, R in s.raw.items():
+            A = [out[mat]] if mat in out else []; o = sum(len(q[0]) for q in A); col = any(len(r) > 4 for r in R)
+            for r in R: V, N, F, T = r[:4]; A.append((V.astype(np.float32), N.astype(np.float32), T.astype(np.float32), (F+o).astype(np.uint32).ravel(), (r[4] if len(r) > 4 else np.ones(len(V))).astype(np.float32))); o += len(V)
+            out[mat] = tuple(np.concatenate([q[k] for q in A]) for k in range(4))
+            if col: out[mat] += (np.concatenate([q[4] if len(q) > 4 else np.ones(len(q[0]), np.float32) for q in A]),)
         return out
 
 def write_glb(path, nodes, colors=None):
@@ -113,9 +133,11 @@ def write_glb(path, nodes, colors=None):
         g["accessors"].append(d); return len(g["accessors"]) - 1
     for name, mesh, tr in nodes:
         pr = []
-        for mat, (V, N, U, I) in (mesh.arrays() if isinstance(mesh, Mesh) else mesh).items():
+        for mat, arr in (mesh.arrays() if isinstance(mesh, Mesh) else mesh).items():
+            V, N, U, I = arr[:4]
             if mat not in mi: mi[mat] = len(g["materials"]); c = colors.get(mat, (.8,.8,.8)); g["materials"].append(dict(name=mat, pbrMetallicRoughness=dict(baseColorFactor=[*c, 1], metallicFactor=0, roughnessFactor=.8)))
-            pr.append(dict(attributes=dict(POSITION=acc(V, "VEC3", 34962), NORMAL=acc(N, "VEC3", 34962), TEXCOORD_0=acc(U, "VEC2", 34962)), indices=acc(I, "SCALAR", 34963), material=mi[mat]))
+            if len(arr) > 4: cc = np.concatenate([np.repeat(arr[4][:, None], 3, 1), np.ones((len(V), 1), np.float32)], 1).astype(np.float32)
+            pr.append(dict(attributes=dict(**(dict(COLOR_0=acc(cc, "VEC4", 34962)) if len(arr) > 4 else {}), POSITION=acc(V, "VEC3", 34962), NORMAL=acc(N, "VEC3", 34962), TEXCOORD_0=acc(U, "VEC2", 34962)), indices=acc(I, "SCALAR", 34963), material=mi[mat]))
         g["meshes"].append(dict(name=name, primitives=pr)); g["scenes"][0]["nodes"].append(len(g["nodes"])); g["nodes"].append(dict(name=name, mesh=len(g["meshes"])-1, translation=[float(v) for v in tr]))
     while len(buf) % 4: buf.append(0)
     g["buffers"].append(dict(byteLength=len(buf))); j = json.dumps(g, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4)

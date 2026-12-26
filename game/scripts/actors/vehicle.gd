@@ -18,6 +18,9 @@ var fork: Node3D
 var steering: Node3D
 var door: Node3D
 var door_hole: Node3D
+var door2: Node3D              ## passenger door on the kerb side
+var door2_hole: Node3D
+var door2_open := 0.0
 var speed := 0.0
 var slip := 0.0
 var throttle := 0.0
@@ -36,6 +39,7 @@ var pitch := 0.0
 var roll := 0.0
 var bump_t := 0.0
 var spot: Array[SpotLight3D] = []
+static var nightness := 1.0
 var head_m: StandardMaterial3D
 var tail_m: StandardMaterial3D
 var sound: AudioStreamPlayer3D
@@ -93,8 +97,11 @@ func visual() -> void:
 		elif n == "steering": steering = l
 		elif n == "door": door = l
 		elif n == "door_hole": door_hole = l; l.visible = false
+		elif n == "door_p": door2 = l
+		elif n == "door_p_hole": door2_hole = l; l.visible = false
 		if n.begins_with("wheel") and info.kind != "bike": l.reparent(base)
 		elif n != "body": l.reparent(g)
+	var sh := MeshInstance3D.new(); var sq := PlaneMesh.new(); sq.size = Vector2(float(info.size[0]) * (1.45 if info.kind != "bike" else 1.0), float(info.size[2]) * 1.22); sh.mesh = sq; sh.material_override = Mats.contact(); sh.position.y = 0.018; sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; base.add_child(sh)
 	restyle()
 	var h: Array = info.head
 	for sx in ([-1.0, 1.0] if info.kind in ["car", "bus"] else [0.0]):
@@ -114,14 +121,31 @@ func restyle() -> void:
 	Mats.apply(vis, {"plate_f": Mats.plate(plate_no, Color(0.96, 0.96, 0.94)), "plate_r": Mats.plate(plate_no, Color(0.98, 0.80, 0.12)), "indicator_l": ind_l, "indicator_r": ind_r, "reverse": rev_m, "paint": _paint[k], "rim": _paint[rk], "head": head_m, "tail": tail_m})
 
 func low_roof() -> float: return clampf(float(info.seat[1]) + 0.93 - (float(info.size[1]) - 0.17), 0.0, 0.17) if info.kind not in ["bike", "tuk", "bus"] else 0.0
+func fit_k() -> float: return 0.94 if info.kind == "tuk" else 1.0 - low_roof() * 0.5
 func seat_pos() -> Vector3: return Vector3(info.seat[0], info.seat[1] - low_roof() * 0.55, info.seat[2])
+func pseat_pos() -> Vector3: var q: Array = info.pseat; return Vector3(q[0], q[1] - low_roof() * 0.75, q[2])
 func exit_pos() -> Vector3: return to_global(Vector3(info.exit[0], 0.0, info.exit[2]))
-func seat_cfg() -> Dictionary:
-	var s := seat_pos()
+func door_of(pas: bool) -> Node3D: return door2 if pas else door
+func open_door(pas: bool, k: float) -> void:
+	if pas: door2_open = k
+	else: door_open = k
+	_doors()
+func _doors() -> void:
+	if door: door.basis = Basis(Vector3.UP, -door_open * 1.05); if door_hole: door_hole.visible = door_open > 0.02
+	if door2: door2.basis = Basis(Vector3.UP, door2_open * 1.05); if door2_hole: door2_hole.visible = door2_open > 0.02
+## the door handle in the space of the body, closed or wherever the door is now
+func handle_of(pas: bool) -> Vector3: var h: Array = info.phandle if pas else info.handle; return Vector3(h[0], h[1], h[2])
+func handle_now(pas: bool, inside := false) -> Vector3:
+	var d := door_of(pas); var h := handle_of(pas); if inside: h += Vector3(-signf(h.x) * 0.13, 0.0, -0.12)
+	return d.position + d.basis * (h - d.position)
+func seat_cfg(pas := false) -> Dictionary:
+	var s := pseat_pos() if pas else seat_pos()
+	if pas:   # hands rest on the lap
+		var room := 0.40 if info.kind != "bus" else 0.46; return {"hands": Vector3(0.10, 0.17, 0.30), "feet": Vector3(0.12, maxf(-0.44, -(s.y - (0.42 if info.kind == "tuk" else 0.34))), room), "lean": -0.12, "wheel": true, "idle": true}
 	if info.kind == "bike" or info.kind == "tuk":
 		var h: Array = info.hands; var f: Array = info.feet
 		return {"hands": Vector3(h[0], h[1] - s.y, -(h[2] - s.z)), "feet": Vector3(f[0], f[1] - s.y + 0.06, -(f[2] - s.z)), "lean": info.lean, "astride": info.kind == "bike", "wheel": false}
-	return {"hands": Vector3(0.17, 0.37 if info.kind == "car" else 0.40, 0.46 if info.kind == "car" else 0.44), "feet": Vector3(0.13, minf(-0.16, -(s.y - 0.36)) if info.kind == "car" else -0.42, 0.74 if info.kind == "car" else 0.52), "lean": (-0.16 - clampf((1.5 - float(info.size[1])) * 0.75, 0.0, 0.26)) if info.kind == "car" else -0.10, "wheel": true}
+	var w: Array = info.wheel; return {"hands": Vector3(0.168 if info.kind == "car" else 0.22, float(w[1]) - s.y + 0.02, -(float(w[2]) - s.z) - 0.02), "feet": Vector3(0.13, minf(-0.16, -(s.y - 0.36)) if info.kind == "car" else -0.42, 0.74 if info.kind == "car" else 0.52), "lean": (-0.16 - clampf((1.5 - float(info.size[1])) * 0.75, 0.0, 0.26)) if info.kind == "car" else -0.10, "wheel": true}
 
 func _physics_process(dt: float) -> void:
 	if remote: return
@@ -184,6 +208,9 @@ func nudge(v: Vector3) -> void:
 
 func _process(dt: float) -> void:
 	if not body: return
+	if driven: return   # the vehicle you drive is drawn right before the camera moves, see Main
+	show_now(dt)
+func show_now(dt: float) -> void:
 	if not remote and is_physics_processing(): vis.global_transform = _a.interpolate_with(_b, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)) if _b != Transform3D() else global_transform
 	else: vis.transform = Transform3D()
 	_visual(dt)
@@ -201,13 +228,14 @@ func _visual(dt: float) -> void:
 		elif front: w.basis = Basis(Vector3.UP, -steer) * b
 		else: w.basis = b
 	if fork: fork.basis = Basis(Vector3(0, 0.95, 0.31 if info.kind == "bike" else 0.12).normalized(), -steer)
-	if steering: steering.basis = Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.BACK, steer * 4.5)
-	if door:
-		door.basis = Basis(Vector3.UP, -door_open * 1.05); if door_hole: door_hole.visible = door_open > 0.02
-	var idle := sin(Time.get_ticks_msec() * 0.05) * 0.0006 if driven and stat.engine != "ev" else 0.0
+	if steering: steering.basis = Basis(Vector3.RIGHT, -0.45) * Basis(Vector3.BACK, steer / 0.6 * -1.32)
+	_doors()
+	var idle := 0.0
 	body.rotation = Vector3(pitch, 0.0, roll if info.kind != "bike" else roll); body.position.y = idle - absf(pitch) * 0.25
 	if info.kind == "bike" and not driver and not remote: body.rotation.z = 0.12
-	if driver: driver.steer = steer / 0.6
+	if driver:
+		driver.steer = clampf(steer / 0.6, -1.0, 1.0); driver.head_yaw = lerpf(driver.head_yaw, 62.0 if speed < -0.6 and info.kind != "bike" else 0.0, clampf(dt * 5.0, 0.0, 1.0))
+		if info.kind == "bike": driver.reach["foot.L"] = [Vector3(-0.34, 0.0, float(info.seat[2]) - 0.10), 1.0 - smoothstep(0.6, 2.4, absf(speed))]   # a foot down when standing still
 	head_m.emission_energy_multiplier = 7.0 if lights else 0.4
 	# brake lights react to the pedal or hand brake at any speed and never flicker
 	var braking := driver != null and ((brake > 0.04 and speed > -0.25) or (handbrake and driven))
@@ -218,7 +246,7 @@ func _visual(dt: float) -> void:
 	# indicators follow the steering wheel and switch off after the turn
 	if driver and driven: turn_t = clampf(turn_t + dt * (1.0 if absf(steer_f) > 0.55 and absf(speed) < 14.0 and absf(speed) > 0.5 else -0.8), 0.0, 1.0); blink_l = turn_t > 0.35 and (steer_f < 0.0 or blink_l and steer_f < 0.3); blink_r = turn_t > 0.35 and not blink_l
 	blink_t = fmod(blink_t + dt, 0.72); var on_b := blink_t < 0.38; ind_l.emission_energy_multiplier = 5.0 if blink_l and on_b and driver else 0.0; ind_r.emission_energy_multiplier = 5.0 if blink_r and on_b and driver else 0.0
-	for s in spot: s.visible = lights and (driven or Config.q() >= 2); s.light_energy = 5.0 if driven else 2.2
+	for s in spot: s.visible = lights and (driven or Config.q() >= 2); s.light_energy = (5.0 if driven else 2.2) * lerpf(0.12, 1.0, nightness)
 	var on := driver != null
 	var r := absf(speed) / (float(stat.top) / 3.6); var gear := fmod(r * 5.0, 1.0) if r < 0.98 else 1.0
 	rpm = lerpf(rpm, (0.16 + 0.62 * gear + 0.22 * throttle) if stat.engine != "ev" else r * 1.1 + 0.05, clampf(dt * 7.0, 0.0, 1.0))
@@ -237,4 +265,4 @@ func _visual(dt: float) -> void:
 		elif road_p and road_p.playing: road_p.stop()
 
 func board(p: Person) -> void:
-	driver = p; p.seat_cfg = seat_cfg(); p.fit = 1.0 - low_roof() * 0.5
+	driver = p; p.seat_cfg = seat_cfg(); p.fit = fit_k()

@@ -13,8 +13,8 @@ func btns() -> Array:
 	var s := size; var o := []
 	if main.photo: return [["photo", "Close", Vector2(s.x - 90, 90), 44.0], ["use", "Snap", Vector2(s.x - 120, s.y * 0.5), 64.0]]
 	if main.in_car: o = [["gas", "Go", Vector2(s.x - 110, s.y - 150), 72.0], ["rev", "Brake", Vector2(s.x - 270, s.y - 110), 58.0], ["brake", "Drift", Vector2(s.x - 250, s.y - 260), 42.0], ["horn", "Horn", Vector2(s.x - 90, s.y - 300), 38.0], ["lights", "Light", Vector2(s.x - 190, s.y - 350), 34.0]]
-	else: o = [["run", "Run", Vector2(s.x - 110, s.y - 140), 58.0], ["call", "Car", Vector2(s.x - 240, s.y - 110), 40.0], ["emote1", "Wave", Vector2(s.x - 110, s.y - 275), 38.0]]
-	o.append(["use", "Use", Vector2(s.x - 400, s.y - 110), 46.0]); o.append(["camera", "View", Vector2(s.x - 70, s.y * 0.47), 32.0]); o.append(["photo", "Photo", Vector2(s.x - 150, s.y * 0.47), 32.0]); o.append(["menu", "Menu", Vector2(s.x - 60, 60), 34.0])
+	else: o = [["run", "Run", Vector2(s.x - 110, s.y - 140), 58.0], ["call", "Car", Vector2(s.x - 240, s.y - 110), 40.0], ["brake", "Jump", Vector2(s.x - 110, s.y - 262), 44.0], ["emote1", "Wave", Vector2(s.x - 226, s.y - 230), 34.0]]
+	o.append(["use", "Use", Vector2(s.x - 400, s.y - 110), 46.0]); o.append(["camera", "View", Vector2(s.x - 70, s.y * 0.47), 32.0]); o.append(["phone", "Phone", Vector2(s.x - 70, s.y * 0.47 - 84), 32.0]); o.append(["photo", "Photo", Vector2(s.x - 150, s.y * 0.47), 32.0]); o.append(["menu", "Menu", Vector2(s.x - 60, 60), 34.0])
 	if Net.on: o.append(["talk", "Talk", Vector2(s.x - 230, s.y * 0.47), 34.0]); o.append(["chat", "Chat", Vector2(s.x - 310, s.y * 0.47), 32.0])
 	return o
 func _process(_d: float) -> void:
@@ -33,7 +33,7 @@ func _input(e: InputEvent) -> void:
 				if p.distance_to(b[2]) < b[3] * 1.15:
 					held[e.index] = b[0]; main.touch_btn[b[0]] = true
 					if b[0] == "menu": main.ui.toggle_menu()
-					elif b[0] in ["use", "call", "emote1", "camera", "photo", "lights", "chat"]: main.do(b[0])
+					elif b[0] in ["use", "call", "emote1", "camera", "photo", "lights", "chat", "phone"]: main.do(b[0])
 					get_viewport().set_input_as_handled(); return
 			if p.x < size.x * 0.42 and p.y > size.y * 0.35 and stick < 0: stick = e.index; origin = p; knob = Vector2.ZERO
 			elif p.y > 60: cams[e.index] = true
