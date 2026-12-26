@@ -129,7 +129,7 @@ func calls(dt: float) -> void:
 		if Phone.ring.left <= 0.0: Phone.miss(); ui.toast("Missed call", "There is a new message on your phone", "call")
 	elif acts.cur.is_empty() and not ui.blocking() and not photo and not Config.shot:
 		ring_t -= dt
-		if ring_t <= 0.0: ring_t = randf_range(210.0, 380.0); var b: String = Careers.ORDER[randi() % Careers.ORDER.size()]; Phone.ring = {"who": b, "left": 16.0, "beep": 0.0}; ui.toast(Careers.B[b].boss + " is calling", "%s. Press N to answer" % Careers.B[b].name if not Config.touch() else Careers.B[b].name + ". Open your phone to answer", "call")
+		if ring_t <= 0.0: ring_t = randf_range(210.0, 380.0); var b: String = Careers.ORDER[randi() % Careers.ORDER.size()]; Phone.ring = {"who": b, "left": 16.0, "beep": 0.0}; ui.toast(Careers.boss(b) + " is calling", "%s. Press N to answer" % Careers.B[b].name if not Config.touch() else Careers.B[b].name + ". Open your phone to answer", "call")
 func bring_car() -> void:
 	if in_car or busy or home: return
 	var l := Roads.lane(body.global_position, 6.0, 1.2); place_car(l[0], l[1]); Sfx.ui("check"); ui.toast("Your vehicle is here", Catalog.VEHICLES[car.id].name, "place")

@@ -13,7 +13,8 @@ static var station := 0
 const W := 396.0
 const H := 800.0
 const APPS := [["calls", "Phone", "call", "12b886", "35f0a0"], ["texts", "Messages", "chat", "2f7bff", "35d0ff"], ["jobs", "Jobs", "work", "7a5cff", "c08aff"], ["map", "Map", "map", "ff5a36", "ffc23d"], ["camera", "Camera", "camera", "3b4470", "8a94c8"], ["gallery", "Gallery", "gallery", "ff5c8a", "ffb02e"], ["bank", "Bank", "bank", "0a6fd0", "35f0d0"], ["store", "EWOWE", "cart", "16181f", "565b66"], ["music", "Music", "music", "ff3d5a", "ff8a5c"], ["weather", "Weather", "cloud", "3aa8ff", "9fe0ff"], ["calc", "Calculator", "calc", "ff8a1e", "ffd35a"], ["torch", "Torch", "torch", "4a4f66", "ffe9a8"], ["friends", "Friends", "users", "19a88a", "9cf0c8"], ["garage", "My car", "car", "c0264a", "ff7a5c"], ["settings", "Settings", "gear", "4b5268", "9aa3b8"]]
-const HELPERS := [["Kamal, taxi", "tuk", "Takes you anywhere for a fair price"], ["CT Motors roadside", "car", "Brings your vehicle to you"], ["Amma", "heart", "Always happy to hear from you"]]
+const HELPERS := [["taxi", "tuk", "Takes you anywhere for a fair price"], ["roadside", "car", "Brings your vehicle to you"], ["family", "heart", "Always happy to hear from you"]]
+const NAMES := {"taxi": ["Kamal, taxi", "Kamala, taxi"], "roadside": ["CT Motors roadside", "CT Motors roadside"], "family": ["Thaththa", "Amma"]}
 static func make(u: Hud) -> Phone:
 	var p := Phone.new(); p.ui = u; p.set_anchors_preset(Control.PRESET_FULL_RECT); p.mouse_filter = Control.MOUSE_FILTER_STOP; return p
 func _ready() -> void:
@@ -60,14 +61,14 @@ func launch(a: String) -> void:
 # ---------- calls ----------
 func _calls() -> void:
 	head("Phone"); var v := list()
-	for q in HELPERS: item(v, q[1], "12b886", "35f0a0", q[0], q[2], func(): dial(q[0]))
+	for q in HELPERS: item(v, q[1], "12b886", "35f0a0", nm(q[0]), q[2], func(): dial(q[0]))
 	if Net.on: for id in Net.players: if id != Net.my_id(): item(v, "users", "2f7bff", "35d0ff", Net.players[id].name, "Playing with you now", func(): dial("@" + str(id)))
-	for b in Careers.ORDER: var c: Dictionary = Careers.B[b]; item(v, c.icon, c.a, c.b, c.boss, "%s, %s" % [c.name, Careers.title(b)], func(): dial(b))
+	for b in Careers.ORDER: var c: Dictionary = Careers.B[b]; item(v, c.icon, c.a, c.b, Careers.boss(b), "%s, %s" % [c.name, Careers.title(b)], func(): dial(b))
 func dial(who: String) -> void: go("dialing", who)
 func face(par: Control, who: String, line: String) -> void:
 	var c: Dictionary = Careers.B.get(who, {}); var ic: String = c.get("icon", "users"); for q in HELPERS: if q[0] == who: ic = q[1]
 	par.add_child(Ui.gap(20)); par.add_child(Ui.tile(ic, 120, Color(c.get("a", "12b886")), Color(c.get("b", "35f0a0")))); var l := Ui.label(nm(who), 32, Ui.INK, Ui.F_BOLD); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; par.add_child(l); var s := Ui.label(line, 17, Ui.DIM, Ui.F_REG); s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; par.add_child(s)
-static func nm(who: String) -> String: return Careers.B[who].boss if Careers.B.has(who) else (Net.players.get(int(who.substr(1)), {}).get("name", "Friend") if who.begins_with("@") else who)
+static func nm(who: String) -> String: return Careers.boss(who) if Careers.B.has(who) else NAMES[who][Profile.voice()] if NAMES.has(who) else (Net.players.get(int(who.substr(1)), {}).get("name", "Friend") if who.begins_with("@") else who)
 func _dialing() -> void:
 	var who: String = arg; face(screen, who, "Calling"); Sfx.ui("dial"); var sp := Control.new(); Ui.grow(sp, true); screen.add_child(sp); screen.add_child(Ui.button("End call", func(): go("calls"), 1, 22, 0.0, "close")); await get_tree().create_timer(1.7 if not Config.shot else 0.01).timeout
 	if app == "dialing" and arg == who: go("talk", [who, ""])
@@ -82,7 +83,7 @@ func _talk() -> void:
 	if Careers.B.has(who):
 		var c: Dictionary = Careers.B[who]; var j: Dictionary = best_job(who)
 		match mode:
-			"offer": l.text = "Hello %s, %s here from %s. I need someone I can trust for \u201c%s\u201d. I will add 25 percent if you start now." % [Profile.d.name, c.boss, c.name, j.name]; opt.call("I am on my way", func(): start(who, j.id, 1.25), 1, "check")
+			"offer": l.text = "Hello %s, %s here from %s. I need someone I can trust for \u201c%s\u201d. I will add 25 percent if you start now." % [Profile.d.name, Careers.boss(who), c.name, j.name]; opt.call("I am on my way", func(): start(who, j.id, 1.25), 1, "check")
 			"how": var k := Careers.rank(who); l.text = "You are our %s. %s" % [Careers.title(who), "You have reached the top. We are proud of you." if k >= 5 else "%d more reputation and you become %s." % [Careers.STEP[k] - Careers.rep(who), c.ranks[k]]]
 			_: l.text = ["Good to hear your voice, %s. What can I do for you?", "Hello %s. We are busy today, so your timing is perfect.", "%s, my favourite helper. Tell me."][randi() % 3] % Profile.d.name
 		if mode != "offer": opt.call("Any work for me?", func(): go("talk", [who, "offer2"]), 1, "work"); opt.call("How am I doing?", func(): go("talk", [who, "how"]), 0, "trophy")
@@ -90,11 +91,11 @@ func _talk() -> void:
 		if mode == "offer2": opt.call("I will do it", func(): start(who, j.id, 1.0), 1, "check")
 		opt.call("Show me the way to the store", func(): ui._goto(who), 0, "pin")
 	elif who == HELPERS[0][0]:
-		l.text = "Kamal here. Where to, my friend? I am around the corner."; var p: Vector3 = ui.main.player_pos()
+		l.text = "%s here. Where to, my friend? I am around the corner." % nm(who).get_slice(",", 0); var p: Vector3 = ui.main.player_pos()
 		for q in [["Galle Face Green", City.ll(6.9256, 79.8455)], ["Lotus Tower", spot("lotus_tower")], ["Independence Hall", spot("independence_hall")], ["Fort", City.ll(6.9350, 79.8440)], ["Pettah market", City.ll(6.9372, 79.8500)]]: var f := 80 + int(p.distance_to(q[1]) * 0.09); opt.call("%s   %s" % [q[0], Catalog.money(f)], func(): taxi(q[1], f), 0, "tuk")
 	elif who == HELPERS[1][0]: l.text = "Roadside help. Shall we bring your %s to you?" % Catalog.VEHICLES[Profile.d.current].name; opt.call("Yes please", func(): ui.close_all(); ui.main.do("call"), 1, "car")
 	elif who.begins_with("@"): l.text = "Your microphone is open. Speak normally." if Net.open_mic else "Ready to talk."; Net.open_mic = true; Config.put("mic", true); Net.mic(true); opt.call("Meet me here", func(): Net.say("Meet me in " + City.area_name(ui.main.player_pos())); ui.toast("Message sent", nm(who), "call"), 0, "pin")
-	else: l.text = ["Did you eat? Do not drive too fast. And call your Amma more often.", "I saw the sunset from the balcony and thought of you. Come home for tea soon.", "Take an umbrella, the clouds over the sea look heavy.", "I told all the neighbours about your new job. We are so proud."][randi() % 4]; if Profile.d.daily.get("amma", false) == false: Profile.d.daily["amma"] = true; Profile.add_xp(40); ui.toast("Amma is happy", "40 experience", "star")
+	else: l.text = ["Did you eat? Do not drive too fast. And call home more often.", "I saw the sunset from the balcony and thought of you. Come home for tea soon.", "Take an umbrella, the clouds over the sea look heavy.", "I told all the neighbours about your new job. We are so proud."][randi() % 4]; if Profile.d.daily.get("amma", false) == false: Profile.d.daily["amma"] = true; Profile.add_xp(40); ui.toast(nm("family") + " is happy", "40 experience", "star")
 	var bye := func():
 		if who.begins_with("@"): Net.open_mic = false
 		go("calls")
@@ -109,7 +110,7 @@ func start(b: String, j: String, k: float) -> void: ui.close_all(); ui.start_job
 
 func _texts() -> void:
 	head("Messages"); var v := list(); if Profile.d.texts.is_empty(): v.add_child(Ui.para("No messages yet. Your bosses write here when they need you.", 17))
-	for q in Profile.d.texts: var c: Dictionary = Careers.B.get(q[0], {"boss": "Amma", "icon": "heart", "a": "ff5c8a", "b": "ffb02e"}); item(v, c.icon, c.a, c.b, c.boss, q[1], func(): dial(q[0]) if Careers.B.has(q[0]) else go("calls"))
+	for q in Profile.d.texts: var c: Dictionary = Careers.B.get(q[0], {"icon": "heart", "a": "ff5c8a", "b": "ffb02e"}); item(v, c.icon, c.a, c.b, nm(q[0]) if Careers.B.has(q[0]) else nm("family"), q[1], func(): dial(q[0]) if Careers.B.has(q[0]) else go("calls"))
 func _jobs() -> void:
 	head("Jobs"); var v := list()
 	if arg == null:

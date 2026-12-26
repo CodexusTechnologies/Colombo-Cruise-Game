@@ -32,6 +32,10 @@ Pick your device and click the file name. The download starts right away.
 
 A computer with a dedicated graphics card gives the best picture. On older devices choose Smooth in Settings.
 
+## New in version 1.2.2
+
+* Updated phone contacts, calls and messages.
+
 ## New in version 1.2.1
 
 * **Galle Face as it really is.** The Galle Face Hotel now stands at its true address and looks north over the Green, rebuilt from photographs with its red roofs, arcade and porch. The pier runs straight out from the promenade at its real spot, beside a tall mast with the national flag.
@@ -165,7 +169,7 @@ Press N at any time.
 
 | App | What it does |
 |---|---|
-| Phone | Call eleven bosses for work, Kamal for a taxi, CT Motors to bring your car, your Amma, or friends in the same session |
+| Phone | Call eleven bosses for work, a taxi, CT Motors to bring your car, your family, or friends in the same session |
 | Messages | Notes from the businesses you missed |
 | Jobs | Every job of every business |
 | Camera, Gallery | Take landmark photos and look at them again |
@@ -297,7 +301,7 @@ docs          guides and pictures
 .github       the build and release workflow
 ```
 
-To publish a new version, push a tag such as `v1.2.2`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
+To publish a new version, push a tag such as `v1.2.3`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
 
 ## Credits and licences
 

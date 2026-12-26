@@ -105,7 +105,13 @@ func careers() -> void:
 	Profile.d.rep = {"flaventia": 58}; Careers.add("flaventia", 5); t("rank up", Careers.rank("flaventia") == 2); t("rank lowers prices", Profile.price("juice_7") == 115); t("wage grows", Careers.wage("flaventia", Careers.job("flaventia", "f1")) > 520)
 	for k in MiniGame.NAME: m.ui.play(k, 5, "ewowe", func(_s): pass); await get_tree().process_frame; await get_tree().process_frame; t("task " + k, m.ui.scr.find_children("*", "MiniGame", true, false).size() == 1 or m.ui.scr.get_child_count() > 1)
 	m.ui.close_all(); m.ui.open("phone"); for a in ["home", "calls", "texts", "jobs", "gallery", "bank", "store", "music", "weather", "calc"]: m.ui.phone.go(a); await get_tree().process_frame; t("phone " + a, m.ui.phone.screen.get_child_count() > 0)
-	for w in Careers.ORDER + ["Kamal, taxi", "CT Motors roadside", "Amma"]: m.ui.phone.go("talk", [w, "offer"]); await get_tree().process_frame
+	for w in Careers.ORDER + ["taxi", "roadside", "family"]: m.ui.phone.go("talk", [w, "offer"]); await get_tree().process_frame
+	var was: String = Profile.d.look.get("sex", "male"); var sets := []
+	for sx in ["male", "female"]:
+		Profile.d.look["sex"] = sx; var l := Careers.ORDER.map(func(b): return Phone.nm(b)); l.append(Phone.nm("taxi")); l.append(Phone.nm("family")); sets.append(l); m.ui.phone.go("talk", ["ewowe", "offer"]); await get_tree().process_frame; await get_tree().process_frame; var words := ""
+		for x in m.ui.phone.screen.find_children("*", "Label", true, false): words += x.text
+		t("contacts of " + sx, l.size() == 13 and words.contains(Phone.nm("ewowe")))
+	t("two sets of contacts", sets[0].all(func(n): return not sets[1].has(n))); Profile.d.look["sex"] = was
 	Phone.ring = {"who": "adlab", "left": 5.0, "beep": 1.0}; m.ui.phone.go("incoming"); await get_tree().process_frame; Phone.miss(); t("missed call leaves a message", Profile.d.texts[0][0] == "adlab" and Phone.ring.is_empty()); m.ui.close_all()
 	t("ewowe range", Catalog.GOODS.values().filter(func(g): return g.shop == "ewowe").size() >= 18); for g in Catalog.GOODS.values(): if g.pic[0] == "item": t("picture " + g.name, ResourceLoader.exists("res://assets/brands/item_%s.png" % g.pic[1]))
 	m.body.global_position = City.ll(6.9256, 79.8455); m.me.jump(false); await frames(20); t("jump", m.me.clip == "jump"); await frames(90); t("lands", m.me.clip == "")

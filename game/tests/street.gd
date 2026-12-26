@@ -63,3 +63,7 @@ func s_galle() -> void:   ## the hotel, the pier, the flag and the help page
 	await near("g_hotel", "galle_face_hotel", Vector3(-14, 3.2, 82), Vector3(0, 7, 0), 58, 9.2); await near("g_sea", "galle_face_hotel", Vector3(110, 26, 70), Vector3(0, 4, 0), 52, 15.4)
 	await near("g_pier", "galle_face_pier", Vector3(-26, 9, -66), Vector3(3, 6, 0), 62, 16.6); await near("g_deck", "galle_face_pier", Vector3(0, 2.9, 27), Vector3(4, 5, -40), 62, 15.0); await near("g_flag", "galle_face_pier", Vector3(20, 22, -62), Vector3(27, 29, -42), 30, 9.0)
 	m.set_process(true); m.ui.hud.visible = true; m.ui.open("menu_help"); await shot("g_help", 8); m.ui.open("menu_map"); await shot("menu_map", 8); m.ui.close_all()
+
+func s_calls() -> void:
+	if not m.playing: m.start_game()
+	m.ui.open("phone"); m.ui.phone.go("calls"); await shot("phone_list", 6); m.ui.phone.go("talk", ["ewowe", "offer"]); await shot("phone_call", 6); m.ui.close_all()

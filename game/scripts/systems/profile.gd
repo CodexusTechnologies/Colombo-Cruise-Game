@@ -138,6 +138,7 @@ func check() -> void:
 	for k in ACHIEVE:
 		if not d.done.has(k) and stat(ACHIEVE[k][2]) >= ACHIEVE[k][3]: d.done.append(k); earn(ACHIEVE[k][4], 150, "", true); toast.emit("Achievement: " + ACHIEVE[k][0], "%s. Earned %s" % [ACHIEVE[k][1], Catalog.money(ACHIEVE[k][4])], "star")
 
+func voice() -> int: return 1 if String(look().get("sex", "male")) == "female" else 0   ## which set of phone contacts is in use
 func look() -> Dictionary:
 	var l := {"sex": "male", "skin": 3, "hair": 0, "hairstyle": "short", "top": "tshirt", "top_c": "f2f2ef", "bot": "jeans", "bot_c": "14213d", "shoe": "sneaker", "shoe_c": "f2f2ef", "hat": "none_hat", "hat_c": "17a2b8", "glass": "none_glass", "bag": "none_bag", "bag_c": "14213d"}
 	l.merge(d.look, true); return l
