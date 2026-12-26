@@ -164,6 +164,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_LEFT and photo: snap()
 		elif not Config.touch(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if e.is_action_pressed("menu") and not e.is_echo(): ui.toggle_menu(); get_viewport().set_input_as_handled(); return
+	if ui.scr != null and not ui.chat_open and not e.is_echo() and (e.is_action_pressed("map") and ui.scr_name == "menu_map" or e.is_action_pressed("phone") and ui.scr_name == "phone"): ui.toggle_menu(); get_viewport().set_input_as_handled(); return   # the same key closes it again
 	if ui.blocking() or e.is_echo(): return
 	for a in ["use", "camera", "lights", "map", "chat", "photo", "reset", "ride", "call", "emote1", "emote2", "emote3", "cancel", "phone"]: if e.is_action_pressed(a): do(a); get_viewport().set_input_as_handled(); return
 func look(d: Vector2) -> void: var s: float = Config.data.sens * (zoom if photo else 1.0); yaw -= d.x * s; pitch = clampf(pitch - d.y * s * (-1.0 if Config.data.invert else 1.0), -1.2, 1.1 if photo else 0.45); look_t = 0.0
@@ -174,7 +175,9 @@ func do(a: String) -> void:
 			elif not busy: use()
 		"camera": cam_mode = (cam_mode + 1) % 3; Sfx.ui("hover")
 		"lights": if in_car: car.lights = not car.lights; Sfx.ui("click")
-		"map": if not home: ui.open("map")
+		"map":
+			if not home: ui.open("map")
+			else: ui.toast("The map opens outside", "Go out of the front door first", "map")
 		"phone": ui.open("phone")
 		"chat": ui.focus_chat()
 		"photo": photo = not photo; zoom = 1.0; ui.photo_mode(photo); Sfx.ui("click"); me.visible = not (photo and not in_car)
@@ -350,7 +353,8 @@ func walk(dt: float) -> void:
 	var before := body.global_position; body.velocity = dir * sp; body.move_and_slide()
 	if not home and City.surface(body.global_position.x, body.global_position.z) == 0 and not city.on_pier(body.global_position): body.global_position = before
 	if home: body.global_position.y = home.global_position.y
-	else: body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if not city.on_pier(body.global_position) or City.surface(body.global_position.x, body.global_position.z) else 1.2, clampf(dt * 14.0, 0, 1)); me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
+	else: body.global_position.y = lerpf(body.global_position.y, City.height(body.global_position.x, body.global_position.z) if city.pier_y(body.global_position) < 0.0 else city.pier_y(body.global_position), clampf(dt * 14.0, 0, 1))
+	me.speed = xz(body.global_position - before).length() / maxf(dt, 0.001)
 	if me.speed > 0.4 and me.clip == "": step_t -= dt * me.speed; if step_t <= 0.0: step_t = Person.stride(me.speed) * 0.5; Sfx.play_at("step", body.global_position, 0.25)
 	Profile.bump("walk", me.speed * dt); Profile.daily("walk", me.speed * dt)
 func camera(dt: float) -> void:

@@ -124,7 +124,7 @@ LM = [
  ("wtc","World Trade Center",6.9326,79.8440,0,84,44),
  ("boc_tower","Bank of Ceylon Tower",6.9311,79.8446,0,40,40),
  ("dutch_hospital","Old Dutch Hospital",6.9340,79.8438,0,60,46),
- ("galle_face_hotel","Galle Face Hotel",6.9203,79.8456,250,96,30),
+ ("galle_face_hotel","Galle Face Hotel",6.92030,79.84626,194,88,44),
  ("one_galle_face","One Galle Face",6.9272,79.8463,255,110,56),
  ("cinnamon_life","Cinnamon Life",6.9222,79.8488,255,100,60),
  ("altair","Altair Towers",6.9219,79.8535,0,70,46),
@@ -132,7 +132,7 @@ LM = [
  ("gangaramaya","Gangaramaya Temple",6.9168,79.8566,270,46,46),
  ("nelum_pokuna","Nelum Pokuna Theatre",6.9108,79.8621,190,74,74),
  ("national_museum","National Museum",6.9102,79.8605,200,96,34),
- ("galle_face_pier","Galle Face Pier",6.9249,79.8434,252,10,60),
+ ("galle_face_pier","Galle Face Pier",6.92426,79.84374,292,14,60),
  ("york_arcade","York Street Arcade",6.9361,79.8442,90,64,38),
  ("harbour_light","Colombo Lighthouse",6.9363,79.84085,250,24,24),
  ("conference_hall","Bandaranaike Conference Hall",6.9020,79.8727,190,100,120),
@@ -191,7 +191,7 @@ roads = [dict(name=n, w=w, line=LineString(smooth(p, p[0] == p[-1])), minor=Fals
 
 # minor lanes: cut large blocks along their own axis
 lmpoly, plazas = [], []
-FRONT = {'town_hall': 105, 'national_museum': 60, 'old_parliament': 90, 'red_mosque': 12, 'park_buddha': 34, 'christ_church': 34, 'murugan_kovil': 40, 'captains_kovil': 26, 'bamba_kovil': 24, 'scots_kirk': 26, 'sambodhi_chaithya': 26, 'gangaramaya': 26, 'dewatagaha': 24, 'fort_station': 40, 'nelum_pokuna': 45, 'independence_hall': 45}
+FRONT = {'town_hall': 105, 'national_museum': 60, 'old_parliament': 90, 'red_mosque': 12, 'park_buddha': 34, 'christ_church': 34, 'galle_face_hotel': 46, 'murugan_kovil': 40, 'captains_kovil': 26, 'bamba_kovil': 24, 'scots_kirk': 26, 'sambodhi_chaithya': 26, 'gangaramaya': 26, 'dewatagaha': 24, 'fort_station': 40, 'nelum_pokuna': 45, 'independence_hall': 45}
 for i, n, la, lo, rot, w, d in LM:
     lmpoly.append(affinity.translate(affinity.rotate(box(-w/2-7, -d/2-7, w/2+7, d/2+7), -rot, origin=(0, 0)), *P(la, lo)))
     fr = FRONT.get(i)   # keep the view open in front of grand buildings

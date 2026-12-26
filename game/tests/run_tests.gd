@@ -11,7 +11,9 @@ func _ready() -> void:
 	Profile.file = "user://test_profile.json"; Profile.d = Profile.fresh(); Profile.roll_daily(); Profile.d.first = false
 	economy(); m = load("res://scenes/main.tscn").instantiate(); add_child(m)
 	while not m.acts or m.acts.marks.size() < 20: await get_tree().process_frame
-	world(); m.start_game(); m.traffic.set_process(false); m.traffic.clear(); m.city.stream(true); await frames(5); await play()
+	world(); m.start_game(); m.traffic.set_process(false); m.traffic.clear(); m.city.stream(true); await frames(5)
+	if OS.get_cmdline_user_args().has("keys"): await keys_test()
+	else: await play()
 	print("%d passed, %d failed" % [ok, bad]); get_tree().quit(1 if bad else 0)
 func economy() -> void:
 	var p := Profile; p.d.done = ["home_1", "garage_5"]; t("start money", p.d.money == p.START); t("no duplicate vehicle", p.buy("vehicle", "mynah") != ""); t("level lock", p.buy("vehicle", "comet").begins_with("Unlocks")); t("unknown item", p.buy("vehicle", "nothing") != "" and p.buy("nothing", "x") != "")
@@ -82,6 +84,7 @@ func play() -> void:
 ## every job of every business is started, walked through and paid
 func careers() -> void:
 	await homes_test()
+	await keys_test()
 	t("eleven careers", Careers.ORDER.size() == 11 and Careers.B.size() == 11); m.traffic.set_process(false); m.traffic.clear(); m.leave_now(); Profile.d.rep = {}
 	t("rank lock", m.acts.work("xivix", "x5") != "" and m.acts.cur.is_empty()); t("unknown job", m.acts.work("xivix", "zz") != "")
 	for b in Careers.ORDER:
@@ -128,7 +131,8 @@ func homes_test() -> void:
 	t("inside the home", m.home != null and absf(m.body.global_position.y - m.home.global_position.y) < 0.5)
 	if not m.home: Profile.d = keep; return
 	var h: HomeIn = m.home; m.ui.open("design"); h.hold_item("sofa"); h.ghost_rot = 0; var f := h.fit("sofa", Vector3(-1.6, 0, 0.0), 0); h.ghost.position = f[0]; h.ghost_ok = f[2]; t("sofa fits", f[2]); t("place it", h.place() and Homes.stock("sofa") == 0 and h.data.items.size() == 1); t("no two things in one spot", not h.fit("armchair", Vector3(-1.6, 0, 0.0), 0)[2]); t("lamp needs a table", not h.fit("table_lamp", Vector3(0, 0, 2.0), 0)[2]); t("stays inside the walls", absf(h.fit("rug", Vector3(40, 0, 0), 0)[0].x) < h.W * 0.5)
-	t("comfort counts", Homes.comfort("bamba_flat") > 0); h.hold_item("sofa", 0); h.store_ghost(); t("store it away", h.data.items.is_empty() and Homes.stock("sofa") == 1); m.ui.close_all(); await get_tree().create_timer(0.6).timeout; t("designer closes", not h.design)
+	await home_keys(h)
+	t("comfort counts", Homes.comfort("bamba_flat") > 0); h.hold_item("sofa", 0); h.store_ghost(); t("store it away", h.data.items.is_empty() and Homes.stock("sofa") >= 1); m.ui.close_all(); await get_tree().create_timer(0.6).timeout; t("designer closes", not h.design)
 	m.leave_home(); n = 0
 	while (m.home or m.busy) and n < 2000: n += 1; await get_tree().process_frame
 	t("outside again", m.home == null and m.car.visible and m.body.global_position.y < 2.0); t("clothes fit the body", not Catalog.fits("sarong", "female") and Catalog.fits("polo", "female") and not Catalog.fits("v_blush", "male"))
@@ -136,3 +140,46 @@ func homes_test() -> void:
 		var bad := 0; for e in Roads.E: if e.w > 7.0: for q in e.p: var o := Vector2(q.x - l.x, q.y - l.z).rotated(deg_to_rad(l.rot)); if absf(o.x) < l.w * 0.5 - 4.0 and absf(o.y) < l.d * 0.5 - 4.0: bad += 1
 		t("no road through " + l.id, bad == 0)
 	Profile.d = keep
+
+func key(k: int, hold := 1) -> void:   ## a real key press that travels through the whole input chain
+	for on in [true, false]:
+		var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+		for i in (hold if on else 2): await get_tree().process_frame
+func down(k: int, on: bool) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = on; Input.parse_input_event(e); Input.flush_buffered_events()
+func home_keys(h: HomeIn) -> void:
+	for id in Catalog.PROPERTIES:
+		var s := HomeIn.site(id); var pr: Dictionary = Catalog.PROPERTIES[id]; var c := City.ll(pr.lat, pr.lon); t("home stands in the city " + id, City.surface(s.x, s.z) != 0 and Vector2(s.x - c.x, s.z - c.z).length() < 400.0 and s.y > 6.0); var clear := true
+		for k in City.meta.chunks.values():
+			if not k.has("bld"): continue
+			var a := City.floats(k.bld)
+			for o in range(0, a.size(), 8): if Vector2(a[o] - s.x, a[o + 1] - s.z).length() < maxf(a[o + 2], a[o + 3]) * 0.5 + 5.0 and HomeIn.roof_top(int(a[o + 6]), a[o + 2], a[o + 3], a[o + 5]) > s.y - 0.3: clear = false
+		t("nothing pokes into " + id, clear)
+	var d: Designer = m.ui.scr.get_child(m.ui.scr.get_child_count() - 1); var cash: int = Profile.d.money; var before: int = h.data.items.size()
+	for b in d.find_children("*", "Button", true, false): if b.text.begins_with("Rs") and not b.disabled: b.pressed.emit(); break
+	await get_tree().process_frame; await get_tree().process_frame; var one := cash - int(Profile.d.money); t("bought one thing", one > 0 and h.ghost != null); var got := h.ghost_id
+	h.settle(h.fit_near(got, Vector3(1.4, 0, 1.0), 0)); var x0 := h.ghost.position; await key(KEY_RIGHT); t("arrow keys move it", h.ghost.position.distance_to(x0) > 0.04 and h.ghost.position.distance_to(x0) < 0.2); var r0 := h.ghost_rot; await key(KEY_R); t("R turns it", h.ghost_rot == (r0 + 1) % 4 or HomeIn.F(got) == "wall")
+	var at := h.ghost.position; await key(KEY_ENTER); t("Enter places it where it is", h.data.items.size() == before + 1 and Vector2(h.data.items[-1][1] - at.x, h.data.items[-1][3] - at.z).length() < 0.02); t("Enter does not buy again", cash - int(Profile.d.money) == one)
+	h.hold_item(got, before); await key(KEY_X); t("X cancels", h.ghost == null and h.data.items.size() == before + 1); h.hold_item(got, before); await key(KEY_DELETE); t("Delete stores it", h.data.items.size() == before and Homes.stock(got) == 1)
+	m.ui.close_all(); await get_tree().create_timer(0.3).timeout; m.body.global_position = h.global_position + Vector3(0.2, 0, 1.8); m.yaw = PI / 2; down(KEY_W, true); await get_tree().create_timer(0.5).timeout; t("walking legs move at home", m.me.speed > 0.6); down(KEY_W, false); await get_tree().create_timer(0.7).timeout; t("standing still at home", m.me.speed < 0.1)
+	await key(KEY_SPACE, 3); t("jump at home", m.me.clip != ""); await get_tree().create_timer(1.4).timeout; await key(KEY_1); t("wave at home", m.me.emote == "wave"); m.ui.open("design"); await get_tree().process_frame
+## every key of the help page
+func keys_test() -> void:
+	m.ui.close_all(); m.acts.cancel(); m.spawn_at(City.ll(6.9128, 79.8477)); await get_tree().create_timer(0.4).timeout; m.city.stream(true); var p0: Vector3 = m.body.global_position
+	for q in [[KEY_W, "W"], [KEY_UP, "up arrow"]]: p0 = m.body.global_position; down(q[0], true); await get_tree().create_timer(0.6).timeout; t("key walk " + q[1], m.me.speed > 0.6 or m.body.global_position.distance_to(p0) > 0.2); down(q[0], false)
+	m.me.clip = ""; await key(KEY_SPACE, 3); t("key Space jumps", m.me.clip != ""); await get_tree().create_timer(1.4).timeout; var cm: int = m.cam_mode; await key(KEY_C); t("key C", m.cam_mode != cm)
+	await key(KEY_M); t("key M opens the map", m.ui.scr_name == "menu_map"); await key(KEY_M); t("key M closes the map", m.ui.scr == null); await key(KEY_N); t("key N opens the phone", m.ui.scr_name == "phone"); await key(KEY_N); t("key N closes the phone", m.ui.scr == null)
+	await key(KEY_ESCAPE); t("key Esc opens the menu", m.ui.scr != null); await key(KEY_ESCAPE); t("key Esc closes it", m.ui.scr == null); await key(KEY_TAB); t("key Tab opens the menu", m.ui.scr != null); await key(KEY_TAB); t("key Tab closes it", m.ui.scr == null); m.ui.close_all()
+	await key(KEY_P); t("key P photo mode", m.photo); await key(KEY_P); t("key P leaves", not m.photo); await key(KEY_T); t("key T chat", m.ui.chat_open); await key(KEY_ESCAPE); t("Esc leaves chat", not m.ui.chat_open)
+	for q in [[KEY_1, "wave"], [KEY_2, "ayubowan"], [KEY_3, "dance"]]: m.me.emote_t = 0.0; await key(q[0]); t("key " + q[1], m.me.emote == q[1])
+	m.me.emote_t = 0.0; m.car.global_position += Vector3(30, 0, 0); var far: float = m.car.global_position.distance_to(m.body.global_position); await key(KEY_B); t("key B brings the vehicle", m.car.global_position.distance_to(m.body.global_position) < far)
+	down(KEY_V, true); await get_tree().process_frame; t("key V talk", m.pressed("talk")); down(KEY_V, false); m.sit_in(); await get_tree().process_frame; var li: bool = m.car.lights; await key(KEY_L); t("key L lights", m.car.lights != li); down(KEY_H, true); await get_tree().process_frame; await get_tree().process_frame; t("key H horn", m.car.horn); down(KEY_H, false)
+	down(KEY_W, true); down(KEY_A, true); await get_tree().create_timer(0.5).timeout; t("key W drives", m.car.throttle > 0.9 and m.car.steer_in < -0.5); down(KEY_W, false); down(KEY_A, false); down(KEY_S, true); down(KEY_SPACE, true); await get_tree().process_frame; await get_tree().process_frame; t("key S and Space brake", m.car.brake > 0.9 and m.car.handbrake); down(KEY_S, false); down(KEY_SPACE, false)
+	m.car.speed = 0.0; m.car.global_position += Vector3(6, 0, 6); var off: Vector3 = m.car.global_position; await key(KEY_R); t("key R back to the road", m.car.global_position.distance_to(off) > 0.5); m.acts.cancel(); await key(KEY_G); t("key G passenger ride", not m.acts.cur.is_empty()); await key(KEY_X); t("key X stops it", m.acts.cur.is_empty())
+	m.car.speed = 0.0; await key(KEY_E); var n := 0
+	while (m.in_car or m.busy) and n < 2000: n += 1; await get_tree().process_frame
+	t("key E gets out", not m.in_car); await get_tree().process_frame; await key(KEY_ENTER); n = 0
+	while (not m.in_car or m.busy) and n < 3000: n += 1; await get_tree().process_frame
+	t("key Enter gets in", m.in_car); m.leave_now()
+	var l: Dictionary = Activities.landmark("galle_face_pier"); var b := Basis(Vector3.UP, deg_to_rad(l.rot)); var o := Vector3(l.x, 0, l.z); t("pier begins on land and ends over water", City.surface((o + b * Vector3(0, 0, -33)).x, (o + b * Vector3(0, 0, -33)).z) != 0 and City.surface((o + b * Vector3(0, 0, 10)).x, (o + b * Vector3(0, 0, 10)).z) == 0)
+	m.body.global_position = o + b * Vector3(0, 0.1, -37); m.yaw = deg_to_rad(l.rot) + PI; m.body.rotation.y = m.yaw; m.city.stream(true); down(KEY_W, true); down(KEY_SHIFT, true); await get_tree().create_timer(9.0).timeout; down(KEY_W, false); down(KEY_SHIFT, false); var q2: Vector3 = b.inverse() * (m.body.global_position - o); t("walk along the pier", q2.z > -8.0 and absf(m.body.global_position.y - 1.2) < 0.15)
+	var gh: Dictionary = Activities.landmark("galle_face_hotel"); var gb := Basis(Vector3.UP, deg_to_rad(gh.rot)); for c in [[-43, -21], [43, -21], [43, 21], [-43, 21], [0, 0]]: var w := Vector3(gh.x, 0, gh.z) + gb * Vector3(c[0], 0, c[1]); t("hotel stands on land", City.surface(w.x, w.z) != 0 and City.surface(w.x, w.z) != 1)

@@ -66,6 +66,7 @@ func update(dt: float) -> void:
 	sun.look_at_from_position(Vector3.ZERO, -s, Vector3(0, 0, 1)); sun.light_color = Color(1.0, 0.95, 0.87).lerp(Color(1.0, 0.55, 0.26), clampf(dusk * 1.05, 0.0, 1.0)); sun.light_energy = 2.25 * smoothstep(-0.03, 0.16, h) * (1.0 - rain * 0.8) * lerpf(1.0, 0.55, smoothstep(0.55, 0.95, cover)); sun.visible = h > -0.04
 	moon.look_at_from_position(Vector3.ZERO, Vector3(s.x, -maxf(0.5, -s.y), s.z - 0.35), Vector3(0, 0, 1)); moon.light_energy = 0.30 * night * (1.0 - rain * 0.7); moon.visible = night > 0.02
 	env.ambient_light_energy = lerpf(3.2, 0.74, day); env.background_energy_multiplier = 1.0
+	if indoor: env.ambient_light_energy *= 0.62
 	env.tonemap_exposure = lerpf(1.5, 0.92, day) + dusk * 0.12
 	env.fog_density = lerpf(0.00042, 0.0003, day) + rain * 0.0042; env.fog_light_color = Color(0.05, 0.07, 0.13).lerp(Color(0.62, 0.74, 0.84), day).lerp(Color(0.95, 0.55, 0.36), dusk * 0.7); env.fog_light_energy = 0.9; env.fog_sun_scatter = 0.25 * day + 0.25 * dusk
 	var on := rain > 0.08 and not indoor; drops.emitting = on; drops.visible = rain > 0.04 and not indoor; drops.amount_ratio = clampf(rain * 1.1, 0.05, 1.0); splash.emitting = on; splash.visible = drops.visible; splash.amount_ratio = drops.amount_ratio; roof.visible = drops.visible

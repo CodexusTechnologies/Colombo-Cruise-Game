@@ -15,7 +15,7 @@ func _ready() -> void:
 	var top := Ui.panel(10); top.set_anchors_preset(PRESET_TOP_RIGHT); top.grow_horizontal = GROW_DIRECTION_BEGIN; top.offset_right = -24; top.offset_left = -24; top.offset_top = 24; add_child(top); var th := Ui.h(12); top.add_child(th); stars = Bits.make("stars", Vector2(150, 34)); th.add_child(stars); th.add_child(Bits.make("coin", Vector2(26, 26))); var ml := Ui.label("", 22, Ui.INK, Ui.F_BOLD); th.add_child(ml); set_meta("money", ml); th.add_child(Ui.button("Lights", func(): home.lit = not home.lit, 0, 16, 0.0, "light")); th.add_child(Ui.button("Done", func(): ui.close_all(), 1, 18, 0.0, "check"))
 	bar = Ui.h(10); bar.set_anchors_preset(PRESET_CENTER_BOTTOM); bar.grow_horizontal = GROW_DIRECTION_BOTH; bar.offset_top = -86; bar.offset_bottom = -34; bar.offset_left = 220; bar.offset_right = 220; add_child(bar)
 	for q in [["Place", func(): do_place(), 2, "check"], ["Turn", func(): home.turn(), 0, "refresh"], ["Store away", func(): home.store_ghost(); fill(), 0, "box"], ["Cancel", func(): home.drop_ghost(); fill(), 0, "close"]]: bar.add_child(Ui.button(q[0], q[1], q[2], 19, 0.0, q[3]))
-	hint = Ui.label("", 16, Color(1, 1, 1, 0.85), Ui.F_REG); hint.set_anchors_preset(PRESET_CENTER_BOTTOM); hint.grow_horizontal = GROW_DIRECTION_BOTH; hint.offset_left = 220; hint.offset_right = 220; hint.offset_top = -118; hint.add_theme_constant_override("outline_size", 8); hint.add_theme_color_override("font_outline_color", Color(0, 0.03, 0.1, 0.8)); add_child(hint); fill()
+	hint = Ui.label("", 16, Color(1, 1, 1, 0.85), Ui.F_REG); hint.set_anchors_preset(PRESET_CENTER_BOTTOM); hint.grow_horizontal = GROW_DIRECTION_BOTH; hint.offset_left = 220; hint.offset_right = 220; hint.offset_top = -118; hint.add_theme_constant_override("outline_size", 8); hint.add_theme_color_override("font_outline_color", Color(0, 0.03, 0.1, 0.8)); add_child(hint); fill(); if not Config.touch(): bar.get_child(0).text = "Place   Enter"; bar.get_child(1).text = "Turn   R"; bar.get_child(2).text = "Store away   Del"; bar.get_child(3).text = "Cancel   X"
 func _exit_tree() -> void: if is_instance_valid(home): home.end_design()
 func fill() -> void:
 	for b in get_meta("cats").get_children():
@@ -30,7 +30,11 @@ func fill() -> void:
 			var v := Ui.v(3); Ui.grow(v); h.add_child(v); v.add_child(Ui.label(Homes.name_of(id), 17, Ui.INK, Ui.F_BOLD)); v.add_child(Ui.label("%s   comfort %d" % [shop_name(Homes.F[id][0]), int(Homes.F[id][6])], 13, Ui.DIM, Ui.F_REG)); var r := Ui.h(6); v.add_child(r)
 			if st > 0: var b := Ui.button("Place  %d" % st, func(): home.hold_item(id); fill(), 1, 14, 0.0, "hand"); Ui.grow(b); r.add_child(b)
 			var bb := Ui.button("Level %d" % Homes.level_of(id) if lock else Catalog.money(Homes.price_of(id)), func(): buy(id), 2 if st == 0 else 0, 14, 0.0, "lock" if lock else "cart"); Ui.disable(bb, lock); Ui.grow(bb); r.add_child(bb); Ui.pop(c, mini(i, 7)); i += 1
-	tell()
+	tell(); _no_focus()
+## keys belong to the thing in hand, so no button may keep them
+func _no_focus() -> void:
+	for b in find_children("*", "Button", true, false): b.focus_mode = FOCUS_NONE
+	if is_inside_tree() and get_viewport().gui_get_focus_owner(): get_viewport().gui_release_focus()
 static func shop_name(s: String) -> String: return Careers.B[s].name if Careers.B.has(s) else s
 func buy(id: String) -> void:
 	var e := Homes.buy(id); if e != "": Sfx.ui("fail"); ui.toast("Not this time", e, "info"); return
@@ -54,8 +58,10 @@ func tell() -> void:
 	var c := Homes.comfort(home.id); var s := Homes.stars(home.id); stars.goal = s; info.text = "Comfort %d%s" % [c, "" if s >= 5 else "   next star at %d" % Homes.STARS[s]]; get_meta("money").text = Catalog.money(Profile.d.money).substr(3)
 func _process(_d: float) -> void:
 	bar.visible = home.ghost != null; bar.get_child(2).visible = true
-	hint.text = ("Move with the mouse, R turns, click places, right click cancels" if home.ghost_ok else "This spot is taken or does not fit" if Homes.F[home.ghost_id][5] != "top" else "This needs a table, desk or counter below it") if home.ghost else ("Choose something from the board, or click a thing in the room to move it" if not Config.touch() else "Choose something, or tap a thing in the room to move it")
-	Ui.disable(bar.get_child(0), not home.ghost_ok)
+	hint.text = ("Move with the mouse or the arrow keys, then click or press Enter to place it" if home.ghost_ok else "This spot is taken or does not fit" if Homes.F[home.ghost_id][5] != "top" else "This needs a table, desk or counter below it") if home.ghost else ("Choose something from the board, or click a thing in the room to move it. W A S D moves the view, right drag turns it" if not Config.touch() else "Choose something, or tap a thing in the room to move it")
+	if not home.ghost and not Config.touch():
+		var v := Vector2(float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)), float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) - float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)))
+		home.pan += Vector3(v.x, 0, v.y).rotated(Vector3.UP, home.orb.x) * _d * 5.0; home.pan.x = clampf(home.pan.x, -home.W * 0.5, home.W * 0.5); home.pan.z = clampf(home.pan.z, -home.D * 0.5, home.D * 0.5)
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch: if e.pressed: fingers[e.index] = e.position; moved = 0.0
 	else: fingers.erase(e.index)
@@ -80,9 +86,21 @@ func _gui_input(e: InputEvent) -> void:
 		moved += e.relative.length()
 		if spin or drag and not home.ghost: home.orb.x -= e.relative.x * 0.006; home.orb.y = clampf(home.orb.y - e.relative.y * 0.005, -1.5, -0.30)
 		elif home.ghost and (not Config.touch() or drag): home.move_ghost(e.position)
-func _unhandled_key_input(e: InputEvent) -> void:
-	if not e.pressed: return
-	match (e as InputEventKey).physical_keycode:
-		KEY_R: home.turn(); get_viewport().set_input_as_handled()
-		KEY_DELETE, KEY_BACKSPACE: home.store_ghost(); fill(); get_viewport().set_input_as_handled()
-		KEY_X: home.drop_ghost(); fill(); get_viewport().set_input_as_handled()
+func _input(e: InputEvent) -> void:
+	if not e is InputEventKey or not e.pressed or not is_visible_in_tree(): return
+	var k: int = e.physical_keycode if e.physical_keycode else e.keycode; var hit := true
+	match k:
+		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_E: if home.ghost and not e.echo: do_place()
+		KEY_LEFT, KEY_A: home.nudge(Vector2(-1, 0))
+		KEY_RIGHT, KEY_D: home.nudge(Vector2(1, 0))
+		KEY_UP, KEY_W: home.nudge(Vector2(0, -1))
+		KEY_DOWN, KEY_S: home.nudge(Vector2(0, 1))
+		KEY_R: if not e.echo: home.turn()
+		KEY_DELETE, KEY_BACKSPACE: if home.ghost: home.store_ghost(); fill()
+		KEY_X: if home.ghost: home.drop_ghost(); fill()
+		KEY_ESCAPE:
+			if home.ghost: home.drop_ghost(); fill()
+			else: hit = false
+		KEY_TAB: pass
+		_: hit = false
+	if hit: get_viewport().set_input_as_handled()

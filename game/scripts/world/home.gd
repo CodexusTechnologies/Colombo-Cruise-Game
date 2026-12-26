@@ -36,7 +36,34 @@ static func piece(k: String) -> Node3D:
 static func F(k: String) -> String: return Homes.F[k][5]
 
 func setup(m: Node, home: String) -> void:
-	main = m; id = home; Homes.sync(); data = Homes.room(id); var s: Array = Homes.SHELL[id]; W = s[0]; D = s[1]; H = s[2]; position = Vector3(-3300.0, s[3], -500.0); shell(float(s[4])); for q in data.items: put(q)
+	main = m; id = home; Homes.sync(); data = Homes.room(id); var s: Array = Homes.SHELL[id]; W = s[0]; D = s[1]; H = s[2]; position = site(home); shell(float(s[4])); _below(); for q in data.items: put(q)
+## A home sits on top of a real block close to its address, so the windows look out
+## over the streets around it. Blocks with taller neighbours or roof boards are passed over.
+static var _site := {}
+static func site(home: String) -> Vector3:
+	if _site.has(home): return _site[home]
+	var s: Array = Homes.SHELL[home]; var pr: Dictionary = Catalog.PROPERTIES[home]; var c := City.ll(pr.lat, pr.lon); var all := []; var CH: float = City.meta.chunk
+	for i in range(floori((c.x - 420.0) / CH), floori((c.x + 420.0) / CH) + 1):
+		for j in range(floori((c.z - 420.0) / CH), floori((c.z + 420.0) / CH) + 1):
+			var k := "%d,%d" % [i, j]; if not City.meta.chunks.has(k) or not City.meta.chunks[k].has("bld"): continue
+			var a := City.floats(City.meta.chunks[k].bld); for o in range(0, a.size(), 8): all.append([a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 5], int(a[o + 6]), a[o + 7], roof_top(int(a[o + 6]), a[o + 2], a[o + 3], a[o + 5])])
+	var best := Vector3(c.x, 60.0, c.z); var bs := 1e9
+	for b in all:
+		var st: int = b[5]; var h: float = b[4]; if st == 1 and h > 18.0 or st == 2 and h > 8.0 and b[6] <= 0.72: continue
+		var at := Vector2(b[0], b[1]); var d := at.distance_to(Vector2(c.x, c.z)); if d > 380.0: continue
+		var y: float = b[7] + 0.75; var v := d * 0.05 + absf(y - float(s[3])) * 0.45 + maxf(0.0, float(s[0]) * float(s[1]) - b[2] * b[3]) * 0.03
+		for l in City.meta.landmarks: if Vector2(l.x, l.z).distance_to(at) < maxf(l.w, l.d) * 0.6 + 14.0: v += 60.0
+		for q in all:
+			var r := Vector2(q[0], q[1]).distance_to(at) - maxf(q[2], q[3]) * 0.5 - maxf(s[0], s[1]) * 0.5; if q == b or r > 26.0: continue
+			if q[7] > y - 0.4: v += (q[7] - y + 0.4) * 0.5 * clampf(1.0 - r / 26.0, 0.0, 1.0) + (90.0 if r < 1.5 else 4.0)
+			if v > bs: break
+		if v < bs: bs = v; best = Vector3(b[0], y, b[1]); _drop[home] = y - h + 0.6
+	_site[home] = best; return best
+static var _drop := {}
+## the highest point of a block with everything that stands on its roof, as the city draws it
+static func roof_top(st: int, w: float, d: float, h: float) -> float: return h + 0.1 + ([3.9, 3.8, 2.4, minf(w, d) * 0.3 - 0.6][st] if st < 4 else 0.5 + minf(w, d) * 0.24)
+func _below() -> void:   ## the storey that carries the home and hides what stands on the roof
+	var PODIUM: float = _drop.get(id, 4.4); var m := Mats.textured("plaster", Color(0.86, 0.83, 0.78), 0.2, 0.9); bx(m, Vector3(0, -0.2 - PODIUM * 0.5, 0), Vector3(W + 0.9, PODIUM, D + 0.9), self); bx(Mats.std(Color(0.55, 0.54, 0.52), 0.8), Vector3(0, -0.32, 0), Vector3(W + 1.7, 0.22, D + 1.7), self)
 func bx(mat: Material, c: Vector3, sz: Vector3, par: Node3D, solid := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = sz; mi.mesh = b; mi.material_override = mat; mi.position = c; par.add_child(mi)
 	if solid: var sb := StaticBody3D.new(); sb.collision_layer = 1; sb.collision_mask = 0; var cs := CollisionShape3D.new(); var sh := BoxShape3D.new(); sh.size = sz; cs.shape = sh; sb.add_child(cs); mi.add_child(sb)
@@ -83,7 +110,6 @@ func shell(split: float) -> void:
 	for i in maxi(1, int(W / 3.6)):
 		for j in maxi(1, int(D / 3.6)):
 			var p := Vector3((i + 0.5) * W / maxi(1, int(W / 3.6)) - W * 0.5, H, (j + 0.5) * D / maxi(1, int(D / 3.6)) - D * 0.5); bx(Mats.get_mat("light"), p - Vector3(0, 0.006, 0), Vector3(0.16, 0.012, 0.16), ceiling); var l := OmniLight3D.new(); l.position = p - Vector3(0, 0.35, 0); l.omni_range = 5.5; l.light_energy = 0.55; l.light_specular = 0.1; l.light_color = Color(1.0, 0.90, 0.76); add_child(l); glow.append(l)
-	var rp := ReflectionProbe.new(); rp.size = Vector3(W + 0.3, H + 0.2, D + 0.3); rp.position.y = H * 0.5; rp.interior = true; rp.ambient_mode = ReflectionProbe.AMBIENT_COLOR; rp.ambient_color = Color(0.92, 0.90, 0.88); rp.ambient_color_energy = 0.34; rp.box_projection = true; rp.update_mode = ReflectionProbe.UPDATE_ONCE; add_child(rp)
 func _curtain(g: Node3D, o: Array) -> void:
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var top: float = o[3] + 0.08; var m := Mats.std(Color(0.86, 0.82, 0.74), 0.95); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.backlight_enabled = true; m.backlight = Color(0.35, 0.32, 0.26)
 	for sd in [-1.0, 1.0]:
@@ -127,7 +153,7 @@ func fit(k: String, p: Vector3, r: int, skip := -1) -> Array:
 		if r % 2 == 0: p.x = clampf(p.x, -W * 0.5 + hw, W * 0.5 - hw)
 		else: p.z = clampf(p.z, -D * 0.5 + hw, D * 0.5 - hw)
 	else: p.x += maxf(0.0, lim.position.x - q.position.x) - maxf(0.0, q.end.x - lim.end.x); p.z += maxf(0.0, lim.position.y - q.position.y) - maxf(0.0, q.end.y - lim.end.y)
-	q = rect(k, p, r).grow(-0.02 if lay != "wall" else -0.002)
+	q = rect(k, p, r).grow(-0.07 if lay == "floor" else -0.02 if lay == "top" else -0.002)
 	if lay == "top":
 		ok = false
 		for i in data.items.size():
@@ -146,6 +172,14 @@ func fit(k: String, p: Vector3, r: int, skip := -1) -> Array:
 			if q.intersects(Rect2(-W * 0.5, D * 0.5 - 1.0, 1.5, 1.0)): ok = false   # keep the front door free
 			var sx := split_x(); if sx != INF and (q.intersects(Rect2(sx - 0.07, -D * 0.5, 0.14, D * 0.55)) or q.intersects(Rect2(sx - 0.07, D * 0.34, 0.14, D * 0.16))): ok = false
 	return [p, r, ok]
+## the legal place closest to the wished one, looking outward in rings
+func fit_near(k: String, p: Vector3, r: int, skip := -1, reach := 1.2) -> Array:
+	var f := fit(k, p, r, skip); if f[2]: return f
+	var d := 0.1
+	while d <= reach:
+		for a in 16: var g := fit(k, p + Vector3(cos(a * TAU / 16.0), 0, sin(a * TAU / 16.0)) * d, r, skip); if g[2] and Vector2(g[0].x - p.x, g[0].z - p.z).length() < d + 0.6: return g
+		d += 0.1 if d < 1.2 else 0.3
+	return f
 func save() -> void: Profile.save(); Profile.check()
 
 # ---------- designer ----------
@@ -164,11 +198,18 @@ func ray_floor(at: Vector2, y := 0.0) -> Vector3:
 	return o + d * ((y - o.y) / d.y)
 func move_ghost(at: Vector2) -> void:
 	if not ghost: return
-	var p := ray_floor(at, 1.2 if F(ghost_id) == "wall" else 0.4 if F(ghost_id) == "top" else 0.0); p.x = snappedf(p.x, 0.05); p.z = snappedf(p.z, 0.05); var f := fit(ghost_id, p, ghost_rot, from_i); ghost.position = f[0]; ghost_ok = f[2]; ghost.rotation.y = f[1] * PI / 2; if F(ghost_id) == "wall": ghost_rot = f[1]
+	var p := ray_floor(at, 1.2 if F(ghost_id) == "wall" else 0.4 if F(ghost_id) == "top" else 0.0); p.x = snappedf(p.x, 0.05); p.z = snappedf(p.z, 0.05); settle(fit_near(ghost_id, p, ghost_rot, from_i))
+func settle(f: Array) -> void:
+	ghost.position = f[0]; ghost_ok = f[2]; ghost.rotation.y = f[1] * PI / 2; if F(ghost_id) == "wall": ghost_rot = f[1]
 	for m in ghost.find_children("*", "MeshInstance3D", true, false): m.transparency = 0.0 if ghost_ok else 0.55
-func turn() -> void: if ghost and F(ghost_id) != "wall": ghost_rot = (ghost_rot + 1) % 4; var f := fit(ghost_id, ghost.position, ghost_rot, from_i); ghost.position = f[0]; ghost_ok = f[2]; ghost.rotation.y = ghost_rot * PI / 2
+func turn() -> void: if ghost and F(ghost_id) != "wall": ghost_rot = (ghost_rot + 1) % 4; settle(fit_near(ghost_id, ghost.position, ghost_rot, from_i))
+## one small step with the keys, along the axis of the room that is closest to the view
+func nudge(v: Vector2, step := 0.1) -> void:
+	if not ghost: return
+	var d := Vector3(v.x, 0, v.y).rotated(Vector3.UP, roundf(orb.x / (PI / 2)) * PI / 2); settle(fit(ghost_id, ghost.position + d * step, ghost_rot, from_i))
 func place() -> bool:
-	if not ghost or not ghost_ok: return false
+	if not ghost: return false
+	if not ghost_ok: settle(fit_near(ghost_id, ghost.position, ghost_rot, from_i, 9.0)); if not ghost_ok: return false
 	var p := ghost.position; var q := [ghost_id, snappedf(p.x, 0.01), snappedf(p.y, 0.001), snappedf(p.z, 0.01), ghost_rot]; var k := ghost_id
 	if from_i >= 0: var i := from_i; from_i = -1; things[i].queue_free(); things.remove_at(i); data.items.remove_at(i)
 	else: Homes.add_stock(k, -1)

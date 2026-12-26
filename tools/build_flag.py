@@ -1,37 +1,8 @@
-"""Draws the national flag of Sri Lanka as vector art from its published layout:
-yellow border, green and saffron stripes at the hoist, a maroon field with a gold
-lion that holds a sword in its right fore paw, and a bo leaf in every corner."""
-import os, math, cairocffi as cairo
+"""Puts a picture of the national flag of Sri Lanka, two units wide and one unit high, into the game.
+The picture in use was supplied by Codexus Technologies.
+python tools/build_flag.py path/to/flag.png"""
+import os, sys
+from PIL import Image
 OUT = os.path.join(os.path.dirname(__file__), "..", "game", "assets", "textures", "flag_lk.png")
-W, H = 1024, 512; S = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H); c = cairo.Context(S)
-Y, M, G, O = (1.0, .745, .16), (.553, .125, .161), (0, .325, .306), (.922, .455, 0)
-def rect(x, y, w, h, col): c.set_source_rgb(*col); c.rectangle(x, y, w, h); c.fill()
-rect(0, 0, W, H, Y); b = 26; rect(b, b, 124, H-2*b, G); rect(b+124, b, 124, H-2*b, O); fx, fw = b+248+b, W-(b+248+b)-b; rect(fx, b, fw, H-2*b, M)
-def path(P, close=True):
-    c.move_to(*P[0])
-    for q in P[1:]: c.curve_to(*q) if len(q) == 6 else c.line_to(*q)
-    if close: c.close_path()
-def fill(P, col=Y): path(P); c.set_source_rgb(*col); c.fill()
-def line(P, w, col=M): path(P, False); c.set_source_rgb(*col); c.set_line_width(w); c.set_line_cap(cairo.LINE_CAP_ROUND); c.set_line_join(cairo.LINE_JOIN_ROUND); c.stroke()
-def leaf(x, y, a):   # bo leaf, tip pointing to the corner
-    c.save(); c.translate(x, y); c.rotate(a); c.scale(.92, .92)
-    fill([(0,58),(6,38,10,30,22,18),(42,2,40,-30,14,-31),(6,-31,2,-27,0,-22),(-2,-27,-6,-31,-14,-31),(-40,-30,-42,2,-22,18),(-10,30,-6,38,0,58)]); line([(0,-20),(0,40)], 2.4); [line([(0,y0),(s*9,y0-3,s*15,y0-8,s*20,y0-14)], 1.7) for s in (-1,1) for y0 in (-4,8,20)]; line([(0,-22),(0,-36)], 5, Y); c.restore()
-for x, y, a in ((fx+52,b+52,math.radians(135)),(fx+fw-52,b+52,math.radians(-135)),(fx+52,H-b-52,math.radians(45)),(fx+fw-52,H-b-52,math.radians(-45))): leaf(x, y, a)
-c.save(); c.translate(fx+fw/2+18, H/2+8); c.scale(1.02, 1.02)
-# the lion walks towards the hoist, seen from its left side
-fill([(150,-40),(176,-58,196,-96,176,-128),(166,-143,146,-140,146,-126),(146,-116,158,-114,162,-122),(170,-104,158,-78,132,-64),(138,-54,144,-46,150,-40)])                                   # tail
-fill([(118,-112),(128,-138,150,-150,158,-164),(168,-146,182,-134,176,-116),(168,-98,146,-104,136,-100),(130,-100,122,-104,118,-112)])                                                        # tail tuft
-fill([(-96,-58),(-60,-72,20,-60,70,-70),(104,-78,140,-68,152,-40),(162,-14,154,14,150,34),(146,54,158,72,170,92),(178,108,172,124,166,134),(170,140,168,148,160,148),(120,148),(112,142,116,134,124,132),(134,128,136,118,130,108),(116,90,104,74,100,56),(88,58,76,66,72,84),(70,100,80,112,84,126),(88,138,84,148,74,148),(38,148),(30,142,34,133,44,132),(52,128,50,116,44,102),(36,80,40,56,30,38),(-4,44,-40,46,-64,36),(-60,60,-62,84,-58,104),(-54,120,-48,130,-52,142),(-54,148,-58,148,-64,148),(-98,148),(-106,142,-102,133,-92,132),(-84,128,-86,112,-90,96),(-98,66,-104,40,-106,16)])     # body and three legs
-fill([(-88,-8),(-112,6,-156,4,-178,-18),(-186,-32,-182,-46,-190,-58),(-200,-60,-208,-68,-204,-78),(-198,-88,-182,-88,-174,-80),(-160,-62,-160,-44,-146,-36),(-128,-28,-110,-30,-88,-36)])     # raised fore leg
-fill([(-60,30),(-104,40,-128,8,-120,-24),(-134,-34,-132,-52,-122,-60),(-138,-70,-136,-92,-122,-98),(-132,-114,-118,-136,-98,-134),(-92,-152,-66,-152,-56,-138),(-36,-146,-18,-130,-20,-112),(-2,-104,4,-82,-8,-68),(4,-54,0,-32,-12,-24),(-8,-4,-26,18,-40,16),(-44,24,-52,30,-60,30)])   # mane
-fill([(-112,-60),(-128,-62,-142,-74,-140,-88),(-150,-92,-148,-104,-138,-106),(-130,-122,-104,-128,-88,-118),(-70,-108,-66,-84,-80,-68),(-90,-58,-102,-58,-112,-60)])                               # face
-line([(-137,-82),(-126,-76,-116,-78,-108,-84)], 3.2); line([(-132,-100),(-140,-98)], 5); c.arc(-113, -102, 4.6, 0, 7); c.set_source_rgb(*M); c.fill(); line([(-122,-112),(-114,-116,-106,-114,-101,-109)], 3)
-fill([(-84,-118),(-86,-134,-74,-140,-66,-130),(-64,-122,-72,-114,-84,-118)]); line([(-82,-120),(-80,-130,-74,-131,-71,-126)], 2.6)
-for P in ([(-68,-74),(-60,-60,-62,-42,-74,-30)],[(-50,-92),(-38,-74,-40,-48,-56,-34)],[(-34,-104),(-20,-86,-22,-58,-36,-44)],[(-92,-46),(-86,-30,-90,-12,-100,-2)],[(-72,-20),(-68,-4,-76,10,-84,18)],[(-50,-22),(-44,-8,-48,4,-58,14)],[(-58,-112),(-46,-108,-40,-100,-38,-92)]): line(P, 3)
-line([(98,54),(92,30,102,4,120,-6)], 3); line([(-66,36),(-74,24,-76,10,-72,0)], 3); line([(30,38),(42,36,54,30,60,22)], 3)
-for x in (-92,-80,-68,44,56,68,130,142,154): line([(x,147),(x+1,140)], 2.4)
-line([(-6,20),(16,26,36,24,54,14)], 2.6)
-# sword held upright
-c.save(); c.translate(-192, -72); c.rotate(math.radians(-4)); fill([(-6,-16),(-9,-60,-8,-96,4,-124),(10,-98,9,-58,6,-16)]); line([(0,-26),(-1,-104)], 1.8); fill([(-22,-18),(-22,-26,-14,-22,0,-22),(14,-22,22,-26,22,-18),(20,-10,8,-12,0,-12),(-8,-12,-20,-10,-22,-18)]); fill([(-5,-14),(5,-14),(6,18),(-6,18)]); c.arc(0, 24, 9, 0, 7); c.set_source_rgb(*Y); c.fill(); c.restore()
-for y in (-84,-76,-68): line([(-205,y),(-192,y+2)], 2.4)
-c.restore(); S.write_to_png(OUT); print("flag", W, H)
+im = Image.open(sys.argv[1]).convert("RGB"); assert im.width == im.height * 2, "the flag is twice as wide as it is high"
+im.save(OUT, optimize=True); print("flag", im.size)

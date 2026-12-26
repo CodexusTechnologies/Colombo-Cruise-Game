@@ -173,11 +173,46 @@ def dutch_hospital(m):
     for x in np.linspace(-22, 22, 9): m.box("wood", x, 0, 23.85, 2, 3.2, .12); m.box("light", x+2.5, 2.6, 23.9, .3, .5, .2)
 @lm
 def galle_face_hotel(m):
-    m.box("f_colonial", 0, 0, 0, 92, 15, 22, top="roof"); m.hip("roof_tile", 0, 15, 0, 92, 22, 5)
-    for x in (-42, 0, 42): m.box("f_colonial", x, 0, 1.5, 15, 18, 27); m.hip("roof_tile", x, 18, 1.5, 15, 27, 5.5, 2)
-    for a, b in ((-34,-8),(8,34)):
-        for y in (0, 4.6, 9.2): m.arcade("white", a, b, y, 14.5, 4.4, 8, 3, y > 0)
-    m.arcade("white", -7, 7, 0, 18.5, 5.4, 3, 4); m.box("white", 0, 5.8, 16.6, 15, .8, 5)
+    """the long front looks north over the Green, the terrace lies on the sea side. drawn from photographs:
+    cream walls, red tiles, three taller pavilions, an arcade under a lean roof and a dark porch"""
+    W, T, L = "hotel_cream", "roof_tile", "hotel_trim"
+    def windows(x0, x1, y, z, n, h=1.9, w=1.15, hood=True):
+        for i in range(n):
+            x = x0+(x1-x0)*(i+.5)/n; m.box("dark", x, y, z-.10, w, h, .14)
+            for s in (-1, 1): m.box("shutter", x+s*(w/2+.02), y, z+.03, w*.46, h, .08)
+            m.box(L, x, y-.16, z+.02, w*2.1, .14, .3, bottom=True); m.box(L, x, y+h, z+.02, w*2.0, .16, .22, bottom=True)
+            if hood: m.quad("shutter", (x-w*.8,y+h*.78,z+.75),(x+w*.8,y+h*.78,z+.75),(x+w*.8,y+h+.1,z+.06),(x-w*.8,y+h+.1,z+.06)); m.quad("shutter", (x+w*.8,y+h*.78,z+.75),(x-w*.8,y+h*.78,z+.75),(x-w*.8,y+h+.1,z+.06),(x+w*.8,y+h+.1,z+.06))
+    zf = 14.0; m.box("pave_light", 0, 0, 2, 87.4, .22, 44)
+    m.box(W, 0, .2, zf-8, 86, 12.6, 16); m.hip(T, 0, 12.8, zf-8, 86, 16, 3.6, 76, .9); m.box(L, 0, 12.45, zf-8, 86.9, .35, 16.9, bottom=True)
+    for x, w in ((-36.5,13),(0,15),(36.5,13)):   # the pavilions
+        m.box(W, x, .2, zf-7.2, w, 16.4, 17.6); m.box(L, x, 16.2, zf-7.2, w+1.0, .4, 18.6, bottom=True); m.hip(T, x, 16.6, zf-7.2, w, 17.6, 4.2, 1.5, 1.6); m.box(L, x, 12.4, zf-7.2, w+.3, .3, 17.9, bottom=True)
+        windows(x-w/2+1.4, x+w/2-1.4, 13.1, zf+1.6, 3, 2.3, 1.25, False); windows(x-w/2+1.4, x+w/2-1.4, 9.4, zf+1.6, 2); windows(x-w/2+1.4, x+w/2-1.4, 5.9, zf+1.6, 2)
+        for s in (-1, 1): m.box(L, x+s*(w/2-.3), .2, zf+1.5, .7, 16, .35)
+        m.cyl("chrome", x, 20.8, zf-7.2, .05, 2.4, 6)
+    for a, b, n in ((-30,-7.5,8),(7.5,30,8)):   # arcade under a lean tiled roof, two rows of windows above
+        m.arcade(W, a, b, .2, zf+3.4, 4.5, 6, .7); m.box("dark", (a+b)/2, .2, zf+.05, b-a-.4, 4.0, .1)
+        m.quad(T, (a,4.6,zf+4.2),(b,4.6,zf+4.2),(b,5.9,zf),(a,5.9,zf)); m.box(L, (a+b)/2, 4.5, zf+3.9, b-a, .18, .5, bottom=True)
+        for k in (0, 1): windows(a+.6, b-.6, 6.6+k*3.2, zf, n, 1.7, .95)
+        for i in range(4): m.lathe("light", [(.0,3.2),(.16,3.35),(.0,3.6)], 8, cx=a+(b-a)*(i+.5)/4, cz=zf+1.8)
+    for x in (-36.5, 36.5): m.arcade(W, x-5.6, x+5.6, .2, zf+2.6, 4.6, 3, .8); m.box("dark", x, .2, zf+1.63, 10.8, 4.2, .06)
+    for s in (-1, 1):   # windows on the outer ends
+        with m.push(s*43, 0, zf-7.2, s*90):
+            for y, h in ((2, 2.0), (5.9, 1.9), (9.4, 1.9), (13.1, 2.2)): windows(-7.2, 7.2, y, .02, 4, h, 1.1, y < 13)
+    with m.push(-43, 0, -11.5, -90): [windows(-9.4, 9.4, y, .02, 6, 1.8, 1.0) for y in (2, 5.6, 9.2)]
+    for x in (-36.5, 36.5):
+        with m.push(x, 0, -22, 180): [windows(-5.4, 5.4, y, .02, 3, 1.8, 1.0) for y in (2, 5.6, 9.2)]
+    with m.push(0, 0, zf-16, 180): [windows(-29, 29, y, .02, 16, 1.8, 1.0) for y in (2, 5.6, 9.2)]
+    # porch for arriving cars, a dark scalloped roof on white columns
+    m.box("canopy_dark", 0, 4.7, zf+7.2, 17, .5, 9.5, bottom=True); m.hip("canopy_dark", 0, 5.2, zf+7.2, 17, 9.5, 1.3, 6, .5)
+    for i in range(24): m.tri("canopy_dark", (-8.5+i*.708,4.72,zf+12),(-7.79+i*.708,4.72,zf+12),(-8.15+i*.708,4.2,zf+12)); m.tri("canopy_dark", (-7.79+i*.708,4.72,zf+11.98),(-8.5+i*.708,4.72,zf+11.98),(-8.15+i*.708,4.2,zf+11.98))
+    m.columns("white", [(sx*x, z) for sx in (-1,1) for x in (3.2, 7.4) for z in (zf+4.2, zf+10.9)], .2, 4.5, .36, 16); m.box("wood_dark", 0, .2, zf+1.66, 3.4, 3.6, .12); m.box("gold", 0, 4.0, zf+1.8, 4.6, .4, .1)
+    # wings towards the south, the sea side one with open verandas over the terrace
+    for x in (-36.5, 36.5): m.box(W, x, .2, -11.5, 13, 12.2, 21); m.hip(T, x, 12.4, -11.5, 13, 21, 3.4, 0, .9)
+    with m.push(43, 0, -11.5, 90):
+        for y in (.2, 4.4): m.box("dark", 0, y, .06, 19.6, 3.6, .1); m.columns("white", [(q, 3.0) for q in np.linspace(-9.6, 9.6, 8)], y, 3.7, .17, 10); m.box(L, 0, y+3.7, 1.6, 20.4, .25, 3.6, bottom=True); m.box("white", 0, y+.95, 3.0, 19.4, .1, .12); [m.box("white", q, y, 3.0, .06, .95, .06) for q in np.linspace(-9.4, 9.4, 40)]
+        m.quad(T, (-10.4,8.2,4.0),(10.4,8.2,4.0),(10.4,9.4,0),(-10.4,9.4,0)); windows(-9.4, 9.4, 9.6, .02, 7, 1.8, 1.0)
+    m.box("wood", 45.6, .1, -11, 3.6, .12, 24)
+    for x in (-24, -16, 16, 24): bed(m, x, zf+8.5, 5, 1.6)
 @lm
 def one_galle_face(m):
     # retail podium with a glazed curve and garden deck, two homes towers and an office tower
@@ -360,11 +395,26 @@ def national_museum(m):
     m.box("white", 0, 1, 2, 17, 14.6, 20, top="roof"); m.arcade("white", -8, 8, 1, 15, 6, 3, 4); m.arcade("white", -8, 8, 7.4, 14, 5.4, 3, 2.6, True); m.box("white", 0, 15.6, 2, 18.4, 1.1, 21.4, top="roof"); m.stairs("stone", 0, 0, 18, 14, 1, 5, 5)
 @lm
 def galle_face_pier(m):
-    m.box("wood", 0, .9, 0, 6, .3, 56, bottom=True)
-    for z in range(-26, 28, 6):
-        for x in (-2.7, 2.7): m.cyl("concrete", x, -6, z, .3, 7, 10); m.box("metal", x*1.05, 1.2, z, .08, 1.1, .08)
-        m.box("light", 2.8, 2.3, z, .22, .3, .22)
-    for x in (-2.84, 2.84): m.box("metal", x, 2.2, 0, .07, .07, 56); m.box("metal", x, 1.75, 0, .04, .04, 56)
+    """runs straight out from the promenade. shore end at z = -30, wide platform at the sea end.
+    the tall mast with the national flag stands on the promenade beside it"""
+    m.quad("wood", (-2.8,.16,-34),(-2.8,1.2,-27.5),(2.8,1.2,-27.5),(2.8,.16,-34)); [m.quad("concrete", *q) for sx in (-1,1) for q in [[(sx*2.8,.0,-34),(sx*2.8,.0,-27.5),(sx*2.8,1.2,-27.5),(sx*2.8,.16,-34)][::sx]]]
+    m.box("wood", 0, .9, -3.0, 5.6, .3, 49.2, bottom=True); m.box("wood", 0, .9, 25.4, 13.6, .3, 9, bottom=True)
+    for z in np.arange(-26, 22, .62): m.box("wood_dark", 0, 1.2, z, 5.5, .012, .03)
+    for z in np.arange(21.3, 29.8, .62): m.box("wood_dark", 0, 1.2, z, 13.4, .012, .03)
+    for z in range(-24, 21, 6): m.box("concrete", 0, .45, z, 6.0, .45, .5, bottom=True); [m.cyl("concrete", x, -6, z, .28, 6.5, 12) for x in (-2.4, 2.4)]
+    for z in (23, 28): m.box("concrete", 0, .45, z, 13.4, .45, .5, bottom=True); [m.cyl("concrete", x, -6, z, .28, 6.5, 12) for x in (-6, -2, 2, 6)]
+    R = [((-2.7,-27.5),(-2.7,21)),((2.7,-27.5),(2.7,21)),((-2.7,21),(-6.7,21)),((2.7,21),(6.7,21)),((-6.7,21),(-6.7,29.8)),((6.7,21),(6.7,29.8)),((-6.7,29.8),(6.7,29.8))]
+    for a, b in R:
+        l = math.hypot(b[0]-a[0], b[1]-a[1]); n = max(1, round(l/2))
+        for k in range(n+1): q = k/n; m.cyl("metal", a[0]+(b[0]-a[0])*q, 1.2, a[1]+(b[1]-a[1])*q, .045, 1.08, 8)
+        for y in (1.55, 1.9, 2.27): bar(m, "metal", (a[0],y,a[1]), (b[0],y,b[1]), .035 if y < 2 else .05)
+    for z in (-24, -12, 0, 12): m.cyl("metal", 2.7, 1.2, z, .05, 3.1, 8); m.box("light", 2.45, 4.25, z, .5, .1, .2)
+    for x in (-6.4, 6.4): m.cyl("metal", x, 1.2, 29.4, .05, 3.1, 8); m.box("light", x*.96, 4.25, 29.4, .5, .1, .2)
+    for z in (24, 27): m.box("wood_dark", 0, 1.6, z, 3.2, .08, .5); [m.box("metal", s*1.3, 1.2, z, .08, .4, .4) for s in (-1, 1)]
+    x, z, h = 24, -42, 30.0; m.box("stone", x, 0, z, 6, .35, 6); m.box("stone", x, .35, z, 4, .35, 4); m.box("white", x, .7, z, 1.6, 1.0, 1.6); m.cyl("white", x, 1.7, z, .20, h, 14, .09); m.dome("gold", x, h+1.7, z, .28, n=12, m=6); H = 4.2; n = 26
+    for i in range(n):
+        f = lambda k: (x+.12+k*2*H/n, .52*sin(k*.52)*min(1, k/6)); a, b = f(i), f(i+1); u0, u1 = i/n, (i+1)/n; t = h+1.3
+        m.quad("flag_lk", (a[0],t-H,z+a[1]),(b[0],t-H,z+b[1]),(b[0],t,z+b[1]),(a[0],t,z+a[1]), uv=[(u0,1),(u1,1),(u1,0),(u0,0)]); m.quad("flag_lk", (b[0],t-H,z+b[1]),(a[0],t-H,z+a[1]),(a[0],t,z+a[1]),(b[0],t,z+b[1]), uv=[(u1,1),(u0,1),(u0,0),(u1,0)])
 @lm
 def shop_vehicle_center(m): store(m, 40, 24, "motors")
 @lm

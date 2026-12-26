@@ -56,3 +56,10 @@ func s_doc() -> void:   ## stores and the map for the guide
 	if not m.playing: m.start_game()
 	m.ui.open("menu_map"); await shot("menu_map", 8); m.ui.close_all(); m.set_process(false); m.traffic.set_process(false); m.ui.hud.visible = false; m.body.visible = false; m.car.visible = false
 	await store("st_wear", "clothing_center", Vector3(-15, 3.2, 27), Vector3(0, 4.6, 8), 16.6); await store("st_cars_night", "vehicle_center", Vector3(16, 2.6, 27), Vector3(0, 4.6, 8), 19.6); await free_cam("halt", halt(20), Vector3(-6.5, 1.9, 6.0), Vector3(1.0, 1.4, 0), 9.5)
+
+func s_galle() -> void:   ## the hotel, the pier, the flag and the help page
+	if not m.playing: m.start_game()
+	m.sky.rain = 0.0; m.sky.rain_goal = 0.0; m.sky.cover = 0.35
+	await near("g_hotel", "galle_face_hotel", Vector3(-14, 3.2, 82), Vector3(0, 7, 0), 58, 9.2); await near("g_sea", "galle_face_hotel", Vector3(110, 26, 70), Vector3(0, 4, 0), 52, 15.4)
+	await near("g_pier", "galle_face_pier", Vector3(-26, 9, -66), Vector3(3, 6, 0), 62, 16.6); await near("g_deck", "galle_face_pier", Vector3(0, 2.9, 27), Vector3(4, 5, -40), 62, 15.0); await near("g_flag", "galle_face_pier", Vector3(20, 22, -62), Vector3(27, 29, -42), 30, 9.0)
+	m.set_process(true); m.ui.hud.visible = true; m.ui.open("menu_help"); await shot("g_help", 8); m.ui.open("menu_map"); await shot("menu_map", 8); m.ui.close_all()

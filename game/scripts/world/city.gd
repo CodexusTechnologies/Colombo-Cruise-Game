@@ -411,10 +411,14 @@ func _build(k: String) -> Dictionary:
 			for i in range(0, a.size(), 3): l.append(Transform3D(Basis(Vector3.UP, -a[i + 2]), Vector3(a[i], 0.1, a[i + 1])))
 			out.multi.append([_multi(e[1], l), 0.0, e[2]])
 	if c.has("shore"):
-		var a := floats(c.shore)
+		var a := floats(c.shore); var pier_at := Vector3.ZERO; for e in meta.landmarks: if e.id == "galle_face_pier": pier_at = Vector3(e.x, 0, e.z)
 		for i in range(0, a.size(), 4):
 			var p := Vector3(a[i], 0, a[i + 1]); var q := Vector3(a[i + 2], 0, a[i + 3]); var l := p.distance_to(q)
-			if l > 0.4 and not on_pier((p + q) / 2): var bx := BoxShape3D.new(); bx.size = Vector3(0.5, 4, l); out.body.append([bx, Transform3D(Basis.looking_at(q - p), (p + q) / 2 + Vector3.UP * 2)])
+			if l < 0.4: continue
+			var parts := 1 if Geometry3D.get_closest_point_to_segment(pier_at, p, q).distance_to(pier_at) > 60.0 else ceili(l / 3.0)
+			for w in parts:
+				var a1 := p.lerp(q, float(w) / parts); var b1 := p.lerp(q, float(w + 1) / parts)
+				if not _pier_gate((a1 + b1) / 2): var bx := BoxShape3D.new(); bx.size = Vector3(0.5, 4, l / parts); out.body.append([bx, Transform3D(Basis.looking_at(q - p), (a1 + b1) / 2 + Vector3.UP * 2)])
 	return out
 
 static func t0(st: int, r: float) -> Color: return tint(st, r)
@@ -507,10 +511,17 @@ func _street(c: Dictionary, P: Surf, A: Surf, T: Surf, G: Surf, C: Surf, S: Surf
 			for y in [0.0, PI]: _screen(P, A, Vector3(0, 8.95, 0.42 if y == 0.0 else -0.42), y, 10.4, false, rg)
 			var bs := BoxShape3D.new(); bs.size = Vector3(1.2, 7, 1.2); out.body.append([bs, b.translated_local(Vector3(0, 3.5, 0))])
 
-func on_pier(p: Vector3) -> bool:
-	for l in meta.landmarks:
-		if l.id == "galle_face_pier" and Vector2(p.x - l.x, p.z - l.z).length() < 34.0: return true
+func _pier_gate(p: Vector3) -> bool:   ## the railing of the promenade opens where the pier begins
+	for l in meta.landmarks: if l.id == "galle_face_pier": var q := Vector2(p.x - l.x, p.z - l.z).rotated(deg_to_rad(l.rot)); return absf(q.x) < 4.6 and q.y > -40.0 and q.y < 0.0
 	return false
+func on_pier(p: Vector3) -> bool: return pier_y(p) > 0.0
+## height of the Galle Face pier under a point, or below zero beside it. a short ramp leads up from the promenade
+func pier_y(p: Vector3) -> float:
+	for l in meta.landmarks:
+		if l.id != "galle_face_pier": continue
+		var q := Vector2(p.x - l.x, p.z - l.z).rotated(deg_to_rad(l.rot)); if absf(q.x) > (2.75 if q.y < 21.0 else 6.65) or q.y < -34.0 or q.y > 29.75: return -1.0
+		return lerpf(0.16, 1.2, clampf((q.y + 34.0) / 6.5, 0.0, 1.0))
+	return -1.0
 
 func _multi(m: Mesh, l: Array) -> MultiMesh:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = l.size()

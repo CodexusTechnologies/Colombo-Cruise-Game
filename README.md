@@ -32,6 +32,14 @@ Pick your device and click the file name. The download starts right away.
 
 A computer with a dedicated graphics card gives the best picture. On older devices choose Smooth in Settings.
 
+## New in version 1.2.1
+
+* **Galle Face as it really is.** The Galle Face Hotel now stands at its true address and looks north over the Green, rebuilt from photographs with its red roofs, arcade and porch. The pier runs straight out from the promenade at its real spot, beside a tall mast with the national flag.
+* **The true national flag** flies at the Town Hall, Independence Square and the promenade.
+* **Homes inside the city.** Every home stands close to its address and its windows look over the streets.
+* **Easier design.** Things stay exactly where you put them. Move with the mouse or the arrow keys and press Enter to place.
+* **Walking, jumping and greetings work at home**, and the help page lists every key, each one tested.
+
 ## New in version 1.2
 
 * **Places of worship rebuilt from real photographs.** Eleven temples, kovils, mosques and churches, with finely sculpted statues. The Samadhi statue of Viharamahadevi Park now stands opposite the Town Hall with its stone pedestal, golden elephants and reflecting pool.
@@ -98,6 +106,10 @@ The brass Samadhi statue of Viharamahadevi Park is fifteen feet tall and was ins
 | **Christ Church Galle Face** | **St Andrews Scots Kirk** |
 
 Jami Ul Alfar Mosque in Pettah and the Sambodhi Chaithya by the harbour complete the list.
+
+### Galle Face
+
+<p align="center"><img src="docs/images/galle_face_hotel.jpg" width="49%" alt="Galle Face Hotel seen from the Green"> <img src="docs/images/galle_face_pier.jpg" width="49%" alt="Galle Face Pier and the national flag"></p>
 
 > **How real is it?** Main roads and landmarks were placed by hand from real coordinates, so they are close but not survey exact. Small lanes and ordinary buildings are imagined to fill the blocks between them. Landmarks are our own models, made by studying public photographs. Fine carvings are simplified.
 
@@ -241,7 +253,7 @@ You see each other walk, drive, wave and wear your own outfits under the same sk
 | Walk or drive | W A S D or arrow keys | Left stick, triggers |
 | Look around | Mouse | Right stick |
 | Run | Shift | Press left stick |
-| Get in, get out, use | E | Y |
+| Get in, get out, use | E or Enter | Y |
 | Jump on foot, drift or hand brake while driving | Space | A |
 | Phone | N | Right shoulder |
 | Change view | C | Press right stick |
@@ -254,6 +266,18 @@ You see each other walk, drive, wave and wear your own outfits under the same sk
 | Stop an activity | X | B |
 | Text chat, talk | T, hold V | |
 | Wave, ayubowan, dance | 1, 2, 3 | |
+| Zoom | Mouse wheel | |
+
+| Designing a home | Keyboard and mouse |
+|---|---|
+| Move the thing in hand | Mouse or arrow keys |
+| Place it | Click or Enter |
+| Turn it | R |
+| Store it away | Delete |
+| Cancel | X or Esc |
+| Move, turn and zoom the view | W A S D, right drag, mouse wheel |
+
+<p align="center"><img src="docs/images/menu_help.jpg" width="100%" alt="The help page"></p>
 
 On phones and tablets a stick appears on the left and buttons on the right. Drag anywhere else to look around.
 
@@ -273,7 +297,7 @@ docs          guides and pictures
 .github       the build and release workflow
 ```
 
-To publish a new version, push a tag such as `v1.2.1`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
+To publish a new version, push a tag such as `v1.2.2`. The workflow tests the game, builds the installers and adds them to a new release. For Android, first add the repository secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, so that players can update without reinstalling. The download links above read from the `downloads` branch, so replace the files there as well.
 
 ## Credits and licences
 
@@ -283,7 +307,8 @@ Created by **Codexus Technologies**. The code is released under the licence in [
 * MakeHuman base mesh, rig and eyes, CC0
 * Walking and running use data from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu), created with funding from NSF EIA 0196217
 * AdLab, Codexus Technologies, CT Agro, CT Electronics, CT Estates, CT Motors, CT Publications, EWOWE, Flaventia, Savion, VAGRONA and XIVIX logos and artwork belong to Codexus Technologies and are not covered by the code licence
-* Public photographs were studied as references for the landmarks. Views of the Samadhi statue came from Wikimedia Commons, by Mala chaubey and by A.Savin. No photograph is included in the game
+* Public photographs were studied as references for the landmarks. Views of the Samadhi statue came from Wikimedia Commons, by Mala chaubey and by A.Savin. No photograph of a place is included in the game
+* The picture of the national flag was supplied by Codexus Technologies
 * Outfit and Noto Sans Sinhala fonts, SIL Open Font License
 
 The vehicles are original designs made for this game. Colombo Cruise is not connected with the owners of the real landmarks it celebrates.
